@@ -1,70 +1,51 @@
 (() => {
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
+  const stageCard = document.getElementById('stageCard');
   const soundToggle = document.getElementById('soundToggle');
   const soundIcon = document.getElementById('soundIcon');
   const pauseToggle = document.getElementById('pauseToggle');
   const pauseIcon = document.getElementById('pauseIcon');
   const pauseLabel = document.getElementById('pauseLabel');
+  const fullscreenToggle = document.getElementById('fullscreenToggle');
+  const biomeIconEl = document.getElementById('biomeIcon');
+  const biomeLabelEl = document.getElementById('biomeLabel');
+  const speedLabelEl = document.getElementById('speedLabel');
+  const hiScoreLabelEl = document.getElementById('hiScoreLabel');
   const jumpBtn = document.getElementById('jumpBtn');
   const duckBtn = document.getElementById('duckBtn');
 
-  const Sprites = window.DinoSprites;
+  const Art = window.DinoArt;
   const Audio = window.DinoAudio;
 
-  // Logical game dimensions
-  const WIDTH = 800;
-  const HEIGHT = 260;
-  const GROUND_Y = 216;
-  const DINO_X = 64;
+  // Bigger, modern widescreen logical viewport
+  const WIDTH = 1100;
+  const HEIGHT = 400;
+  const GROUND_Y = 330;
+  const DINO_X = 96;
 
-  // Physics constants
-  const GRAVITY = 2250;
-  const FAST_FALL_GRAVITY = 5600;
-  const JUMP_VELOCITY = -750;
-  const SHORT_HOP_CUTOFF = -310;
+  // Physics constants (tuned for spacious 1100x400 canvas)
+  const GRAVITY = 2750;
+  const FAST_FALL_GRAVITY = 6800;
+  const JUMP_VELOCITY = -930;
+  const SHORT_HOP_CUTOFF = -380;
 
   // Progression constants
-  const INITIAL_SPEED = 390;
-  const MAX_SPEED = 860;
-  const SPEED_ACCEL = 11; // px/s per second
-  const SCORE_RATE = 11.5; // points per second at initial speed
-  const BIRD_UNLOCK_SCORE = 150;
-  const NIGHT_CYCLE_SCORE = 700;
+  const INITIAL_SPEED = 470;
+  const MAX_SPEED = 1040;
+  const SPEED_ACCEL = 13.5;
+  const SCORE_RATE = 12;
+  const BIRD_UNLOCK_SCORE = 120;
+  const BIOME_CYCLE_SCORE = 350; // Smoothly shifts Day -> Sunset -> Night -> Day
   const HIGH_SCORE_KEY = 'dino_runner_high_score_v1';
 
-  const STAND_SIZE = Sprites.getSize('dinoIdle');
-  const DUCK_SIZE = Sprites.getSize('dinoDuck1');
-  const BIRD_SIZE = Sprites.getSize('birdUp');
-  const CACTUS_SMALL_SIZE = Sprites.getSize('cactusSmall');
-  const CACTUS_LARGE_SIZE = Sprites.getSize('cactusLarge');
+  const FLOWER_COLORS = ['#fb7185', '#f472b6', '#fbbf24', '#fb923c', null];
 
-  const PALETTES = {
-    day: {
-      bg: '#ffffff',
-      ink: '#535353',
-      muted: '#9b9b9b',
-      cloud: '#dadada',
-      dust: '#b8b8b8',
-      hitbox: 'rgba(220, 38, 38, 0.85)',
-    },
-    night: {
-      bg: '#202327',
-      ink: '#e8eaed',
-      muted: '#8b9198',
-      cloud: '#383d45',
-      dust: '#5f6670',
-      hitbox: 'rgba(248, 113, 113, 0.9)',
-    },
-  };
-
-  // High-DPI canvas scaling for razor-sharp pixels
   function setupCanvasResolution() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = WIDTH * dpr;
     canvas.height = HEIGHT * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
   }
 
   function loadHighScore() {
@@ -80,11 +61,14 @@
     try {
       localStorage.setItem(HIGH_SCORE_KEY, String(Math.floor(value)));
     } catch {
-      // Ignore storage errors in private mode
+      // Ignore storage errors
     }
   }
 
-  // Input state
+  function formatScore(num) {
+    return String(Math.min(99999, Math.floor(num))).padStart(5, '0');
+  }
+
   const keys = {
     jumpHeld: false,
     duckHeld: false,
@@ -92,112 +76,178 @@
 
   let showHitboxes = false;
   let lastTimestamp = 0;
+  let elapsed = 0;
+  let activeBodyTheme = 'day';
 
-  // Core game state
   const state = {
     mode: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
     speed: INITIAL_SPEED,
     score: 0,
     highScore: loadHighScore(),
+    newRecordBroken: false,
     lastMilestone: 0,
     milestoneFlashTimer: 0,
     milestoneScoreShown: 0,
-    isNight: false,
-    nightTimer: 0,
     shakeTimer: 0,
     gameOverCooldown: 0,
     blinkTimer: 2.2,
-    isBlinking: false,
 
     dino: {
       x: DINO_X,
-      y: GROUND_Y - STAND_SIZE.height,
+      y: GROUND_Y - 68,
+      standW: 64,
+      standH: 68,
+      duckW: 86,
+      duckH: 38,
       vy: 0,
       onGround: true,
       ducking: false,
-      animTimer: 0,
-      frame: 0,
+      isBlinking: false,
+      runCycle: 0,
+      scaleX: 1,
+      scaleY: 1,
       jumpBufferTimer: 0,
     },
 
+    scenery: {
+      farOffset: 0,
+      midOffset: 0,
+      nearOffset: 0,
+      clouds: [],
+      pebbles: [],
+      stars: [],
+      shootingStar: null,
+      shootingStarTimer: 3.5,
+    },
+
     obstacles: [],
-    nextObstacleDist: 360,
-    groundPebbles: [],
-    clouds: [],
-    stars: [],
+    nextObstacleDist: 440,
     particles: [],
+    popups: [],
+    speedLines: [],
   };
 
   function initScenery() {
-    state.groundPebbles = [];
-    for (let x = 0; x < WIDTH + 120; x += 26 + Math.random() * 44) {
-      state.groundPebbles.push({
+    state.scenery.clouds = [
+      { x: 180, y: 74, scale: 1.05, speedFactor: 0.08 },
+      { x: 470, y: 50, scale: 1.35, speedFactor: 0.055 },
+      { x: 760, y: 92, scale: 0.85, speedFactor: 0.1 },
+      { x: 1020, y: 62, scale: 1.15, speedFactor: 0.07 },
+    ];
+
+    state.scenery.pebbles = [];
+    for (let x = 20; x < WIDTH + 120; x += 26 + Math.random() * 45) {
+      const isTuft = Math.random() < 0.24;
+      state.scenery.pebbles.push({
         x,
-        y: GROUND_Y + 6 + Math.floor(Math.random() * 14),
-        w: 2 + Math.floor(Math.random() * 8),
-        h: Math.random() < 0.7 ? 2 : 3,
+        y: GROUND_Y + 12 + Math.floor(Math.random() * 44),
+        w: 6 + Math.floor(Math.random() * 16),
+        h: 3 + Math.floor(Math.random() * 3),
+        kind: isTuft ? 'tuft' : 'pebble',
       });
     }
 
-    state.clouds = [
-      { x: 180, y: 52, speedFactor: 0.16 },
-      { x: 460, y: 34, speedFactor: 0.12 },
-      { x: 710, y: 66, speedFactor: 0.2 },
-    ];
-
-    state.stars = [];
-    for (let i = 0; i < 16; i++) {
-      state.stars.push({
+    state.scenery.stars = [];
+    for (let i = 0; i < 42; i++) {
+      state.scenery.stars.push({
         x: Math.random() * WIDTH,
-        y: 22 + Math.random() * 95,
+        y: 16 + Math.random() * 175,
+        r: 0.9 + Math.random() * 1.4,
         phase: Math.random() * Math.PI * 2,
-        size: Math.random() < 0.65 ? 2 : 3,
       });
     }
   }
 
-  function setNightMode(enabled) {
-    if (state.isNight === enabled) return;
-    state.isNight = enabled;
-    document.body.classList.toggle('night-mode', enabled);
+  function syncOuterTheme(themeName) {
+    const next = themeName === 'Ночь' ? 'night' : themeName === 'Закат' ? 'sunset' : 'day';
+    if (next === activeBodyTheme) return;
+    activeBodyTheme = next;
+    document.body.classList.toggle('theme-sunset', next === 'sunset');
+    document.body.classList.toggle('theme-night', next === 'night');
+  }
+
+  function updateHUD(theme) {
+    biomeIconEl.textContent = theme.icon;
+    biomeLabelEl.textContent = theme.name;
+    const mult = (state.speed / INITIAL_SPEED).toFixed(1);
+    speedLabelEl.textContent = `${mult}x`;
+    hiScoreLabelEl.textContent = formatScore(state.highScore);
+    syncOuterTheme(theme.name);
   }
 
   function resetGame(startImmediately = true) {
     state.mode = startImmediately ? 'playing' : 'idle';
     state.speed = INITIAL_SPEED;
     state.score = 0;
+    state.newRecordBroken = false;
     state.lastMilestone = 0;
     state.milestoneFlashTimer = 0;
     state.shakeTimer = 0;
     state.gameOverCooldown = 0;
 
-    state.dino.y = GROUND_Y - STAND_SIZE.height;
-    state.dino.vy = 0;
-    state.dino.onGround = true;
-    state.dino.ducking = false;
-    state.dino.animTimer = 0;
-    state.dino.frame = 0;
-    state.dino.jumpBufferTimer = 0;
+    const d = state.dino;
+    d.y = GROUND_Y - d.standH;
+    d.vy = 0;
+    d.onGround = true;
+    d.ducking = false;
+    d.runCycle = 0;
+    d.scaleX = 1;
+    d.scaleY = 1;
+    d.jumpBufferTimer = 0;
 
     state.obstacles = [];
     state.particles = [];
-    state.nextObstacleDist = 340;
-    setNightMode(false);
+    state.popups = [];
+    state.speedLines = [];
+    state.nextObstacleDist = 420;
     updatePauseUI();
   }
 
-  function spawnDust(x, y, count = 4) {
+  function spawnDust(x, y, count = 6, colors = ['#f59e0b', '#fcd34d', '#d97706']) {
     for (let i = 0; i < count; i++) {
       state.particles.push({
-        x: x + (Math.random() - 0.5) * 14,
-        y: y - Math.random() * 4,
-        vx: -state.speed * (0.25 + Math.random() * 0.25) - Math.random() * 35,
-        vy: -25 - Math.random() * 55,
-        life: 0.22 + Math.random() * 0.2,
-        maxLife: 0.42,
-        size: Math.random() < 0.5 ? 2 : 3,
+        x: x + (Math.random() - 0.5) * 20,
+        y: y - Math.random() * 6,
+        vx: -state.speed * (0.18 + Math.random() * 0.24) - Math.random() * 40,
+        vy: -35 - Math.random() * 85,
+        life: 0.28 + Math.random() * 0.24,
+        maxLife: 0.52,
+        r: 2.5 + Math.random() * 3.5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        gravity: 280,
       });
     }
+  }
+
+  function spawnCelebrationBurst(x, y) {
+    const palette = ['#fde047', '#34d399', '#fb7185', '#38bdf8', '#a78bfa'];
+    for (let i = 0; i < 18; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * 170;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 60,
+        life: 0.55 + Math.random() * 0.35,
+        maxLife: 0.9,
+        r: 3 + Math.random() * 3,
+        color: palette[i % palette.length],
+        gravity: 340,
+      });
+    }
+  }
+
+  function addFloatingPopup(text, x, y, color = '#fde047') {
+    state.popups.push({
+      text,
+      x,
+      y,
+      vy: -55,
+      life: 1.0,
+      maxLife: 1.0,
+      color,
+    });
   }
 
   function triggerJump() {
@@ -222,17 +272,20 @@
     if (state.dino.onGround) {
       performJump();
     } else {
-      // Small jump buffer so pressing Space right before landing feels responsive
-      state.dino.jumpBufferTimer = 0.11;
+      state.dino.jumpBufferTimer = 0.12;
     }
   }
 
   function performJump() {
-    state.dino.vy = JUMP_VELOCITY;
-    state.dino.onGround = false;
-    state.dino.ducking = false;
-    state.dino.jumpBufferTimer = 0;
-    spawnDust(state.dino.x + 14, GROUND_Y, 6);
+    const d = state.dino;
+    d.vy = JUMP_VELOCITY;
+    d.onGround = false;
+    d.ducking = false;
+    d.jumpBufferTimer = 0;
+    // Expressive vertical stretch on takeoff
+    d.scaleX = 0.86;
+    d.scaleY = 1.16;
+    spawnDust(d.x + 28, GROUND_Y, 8);
     Audio.playJump();
   }
 
@@ -244,83 +297,91 @@
 
   function spawnObstacle() {
     const canSpawnBird = state.score >= BIRD_UNLOCK_SCORE;
-    const birdChance = state.score >= 500 ? 0.34 : 0.26;
+    const birdChance = state.score >= 450 ? 0.36 : 0.28;
     const isBird = canSpawnBird && Math.random() < birdChance;
 
     if (isBird) {
-      // Three classic Chrome Dino bird lanes:
-      // 0 = low (jump over), 1 = mid (duck under!), 2 = high (stay on ground)
+      // 3 distinct heights relative to GROUND_Y = 330:
+      // low (284): jump over | mid (254): duck under! | high (204): stay on ground
       const lanes = [
-        { y: GROUND_Y - 34, label: 'low' },
-        { y: GROUND_Y - 56, label: 'mid' },
-        { y: GROUND_Y - 94, label: 'high' },
+        { y: GROUND_Y - 46, label: 'low' },
+        { y: GROUND_Y - 76, label: 'mid' },
+        { y: GROUND_Y - 126, label: 'high' },
       ];
-      // Favor mid & low lanes so ducking/jumping stays engaging
       const roll = Math.random();
-      const lane = roll < 0.48 ? lanes[1] : roll < 0.82 ? lanes[0] : lanes[2];
+      const lane = roll < 0.5 ? lanes[1] : roll < 0.84 ? lanes[0] : lanes[2];
 
       state.obstacles.push({
         type: 'bird',
-        x: WIDTH + 24,
+        x: WIDTH + 50,
         y: lane.y,
-        width: BIRD_SIZE.width,
-        height: BIRD_SIZE.height,
-        animTimer: 0,
-        frame: 0,
-        speedOffset: (Math.random() - 0.35) * 45,
+        width: 66,
+        height: 38,
+        wingPhase: Math.random() * Math.PI * 2,
+        speedOffset: (Math.random() - 0.3) * 65,
       });
 
-      const minGap = Math.max(270, state.speed * 0.66);
-      state.nextObstacleDist = minGap + Math.random() * 220;
+      const minGap = Math.max(360, state.speed * 0.68);
+      state.nextObstacleDist = minGap + Math.random() * 280;
       return;
     }
 
-    // Cactus cluster (1 to 3 cacti, unlocked gradually by speed/score)
-    const maxCount = state.score > 300 ? 3 : state.score > 80 ? 2 : 1;
+    // Cactus cluster (1 to 3 colorful desert cacti)
+    const maxCount = state.score > 260 ? 3 : state.score > 70 ? 2 : 1;
     const count = 1 + Math.floor(Math.random() * maxCount);
     const parts = [];
     let totalWidth = 0;
     let maxHeight = 0;
 
     for (let i = 0; i < count; i++) {
-      const useLarge = state.score > 60 && Math.random() < 0.5;
-      const sprite = useLarge ? 'cactusLarge' : 'cactusSmall';
-      const size = useLarge ? CACTUS_LARGE_SIZE : CACTUS_SMALL_SIZE;
-      const offsetX = totalWidth;
-      parts.push({ sprite, offsetX, width: size.width, height: size.height });
-      totalWidth += size.width - 2; // Slight overlap looks tight and cohesive
-      maxHeight = Math.max(maxHeight, size.height);
+      const large = state.score > 50 && Math.random() < 0.52;
+      const w = large ? 36 + Math.floor(Math.random() * 6) : 28 + Math.floor(Math.random() * 5);
+      const h = large ? 64 + Math.floor(Math.random() * 12) : 46 + Math.floor(Math.random() * 10);
+      const flower = FLOWER_COLORS[Math.floor(Math.random() * FLOWER_COLORS.length)];
+
+      parts.push({
+        offsetX: totalWidth,
+        width: w,
+        height: h,
+        flowerColor: flower,
+        leftArmY: 0.34 + Math.random() * 0.16,
+        rightArmY: 0.44 + Math.random() * 0.18,
+      });
+
+      totalWidth += w - 4;
+      maxHeight = Math.max(maxHeight, h);
     }
 
-    totalWidth += 2;
+    totalWidth += 4;
 
     state.obstacles.push({
       type: 'cactus',
-      x: WIDTH + 24,
+      x: WIDTH + 50,
       y: GROUND_Y - maxHeight,
       width: totalWidth,
       height: maxHeight,
       parts,
     });
 
-    const minGap = Math.max(240, state.speed * 0.58) + totalWidth;
-    state.nextObstacleDist = minGap + Math.random() * 230;
+    const minGap = Math.max(330, state.speed * 0.62) + totalWidth;
+    state.nextObstacleDist = minGap + Math.random() * 290;
   }
 
   function getDinoHitbox() {
-    if (state.dino.ducking && state.dino.onGround) {
+    const d = state.dino;
+    if (d.ducking && d.onGround) {
       return {
-        x: state.dino.x + 8,
-        y: GROUND_Y - DUCK_SIZE.height + 6,
-        w: DUCK_SIZE.width - 14,
-        h: DUCK_SIZE.height - 8,
+        x: d.x + 10,
+        y: GROUND_Y - 33,
+        w: 68,
+        h: 30,
       };
     }
     return {
-      x: state.dino.x + 10,
-      y: state.dino.y + 6,
-      w: STAND_SIZE.width - 18,
-      h: STAND_SIZE.height - 10,
+      x: d.x + 12,
+      y: d.y + 10,
+      w: 40,
+      h: 54,
     };
   }
 
@@ -328,16 +389,16 @@
     if (obs.type === 'bird') {
       return {
         x: obs.x + 6,
-        y: obs.y + 6,
-        w: obs.width - 12,
-        h: obs.height - 14,
+        y: obs.y + 9,
+        w: 50,
+        h: 20,
       };
     }
     return {
-      x: obs.x + 5,
-      y: obs.y + 5,
-      w: obs.width - 10,
-      h: obs.height - 6,
+      x: obs.x + 8,
+      y: obs.y + 8,
+      w: Math.max(14, obs.width - 16),
+      h: obs.height - 10,
     };
   }
 
@@ -351,11 +412,26 @@
   }
 
   function update(dt) {
+    elapsed += dt;
+
+    // Gentle cloud & star drift even on idle screen for lively atmosphere
+    const driftSpeed = state.mode === 'playing' ? state.speed : 55;
+    for (const c of state.scenery.clouds) {
+      c.x -= driftSpeed * c.speedFactor * dt;
+      if (c.x < -120) {
+        c.x = WIDTH + 100 + Math.random() * 140;
+        c.y = 40 + Math.random() * 78;
+      }
+    }
+    for (const s of state.scenery.stars) {
+      s.phase += dt * 2.2;
+    }
+
     if (state.mode === 'idle') {
       state.blinkTimer -= dt;
       if (state.blinkTimer <= 0) {
-        state.isBlinking = !state.isBlinking;
-        state.blinkTimer = state.isBlinking ? 0.14 : 2.0 + Math.random() * 2.5;
+        state.dino.isBlinking = !state.dino.isBlinking;
+        state.blinkTimer = state.dino.isBlinking ? 0.14 : 2.1 + Math.random() * 2.4;
       }
       return;
     }
@@ -367,28 +443,34 @@
     if (state.mode === 'gameover') {
       if (state.gameOverCooldown > 0) state.gameOverCooldown -= dt;
       if (state.shakeTimer > 0) state.shakeTimer -= dt;
-      updateParticles(dt);
+      updateParticlesAndPopups(dt);
       return;
     }
 
     // Playing state
     state.speed = Math.min(MAX_SPEED, state.speed + SPEED_ACCEL * dt);
 
-    // Score progression
     const prevScoreInt = Math.floor(state.score);
     state.score += SCORE_RATE * (state.speed / INITIAL_SPEED) * dt;
     const scoreInt = Math.floor(state.score);
 
     if (scoreInt > state.highScore) {
+      if (!state.newRecordBroken && state.highScore > 20) {
+        state.newRecordBroken = true;
+        addFloatingPopup('НОВЫЙ РЕКОРД!', state.dino.x + 80, state.dino.y - 26, '#fde047');
+        spawnCelebrationBurst(state.dino.x + 36, state.dino.y + 16);
+      }
       state.highScore = scoreInt;
     }
 
-    // 100-point milestone chime & flash
+    // 100-point milestone celebration
     const milestone = Math.floor(scoreInt / 100) * 100;
     if (milestone >= 100 && milestone > state.lastMilestone && prevScoreInt < milestone) {
       state.lastMilestone = milestone;
       state.milestoneScoreShown = milestone;
-      state.milestoneFlashTimer = 1.2;
+      state.milestoneFlashTimer = 1.25;
+      addFloatingPopup(`+${milestone}!`, state.dino.x + 48, state.dino.y - 18, '#fef08a');
+      spawnCelebrationBurst(state.dino.x + 36, state.dino.y + 10);
       Audio.playMilestone();
     }
 
@@ -396,76 +478,96 @@
       state.milestoneFlashTimer -= dt;
     }
 
-    // Day / Night cycle every 700 points
-    const cyclePhase = Math.floor(scoreInt / NIGHT_CYCLE_SCORE) % 2;
-    setNightMode(cyclePhase === 1);
+    // Parallax offsets
+    state.scenery.farOffset += state.speed * 0.08 * dt;
+    state.scenery.midOffset += state.speed * 0.2 * dt;
+    state.scenery.nearOffset += state.speed * 0.42 * dt;
 
-    // Dino physics
-    const dino = state.dino;
-    dino.ducking = keys.duckHeld && dino.onGround;
-
-    if (dino.jumpBufferTimer > 0) {
-      dino.jumpBufferTimer -= dt;
+    // Shooting star at night
+    state.scenery.shootingStarTimer -= dt;
+    if (state.scenery.shootingStarTimer <= 0) {
+      state.scenery.shootingStarTimer = 4 + Math.random() * 5;
+      state.scenery.shootingStar = {
+        x: 260 + Math.random() * (WIDTH - 300),
+        y: 30 + Math.random() * 90,
+        len: 70 + Math.random() * 45,
+        alpha: 0.95,
+      };
+    }
+    if (state.scenery.shootingStar) {
+      const st = state.scenery.shootingStar;
+      st.x += 480 * dt;
+      st.y += 170 * dt;
+      st.alpha -= 1.6 * dt;
+      if (st.alpha <= 0) state.scenery.shootingStar = null;
     }
 
-    if (!dino.onGround) {
+    // Dino squash-and-stretch elastic return
+    const d = state.dino;
+    d.scaleX += (1 - d.scaleX) * Math.min(1, dt * 14);
+    d.scaleY += (1 - d.scaleY) * Math.min(1, dt * 14);
+    d.ducking = keys.duckHeld && d.onGround;
+
+    if (d.jumpBufferTimer > 0) {
+      d.jumpBufferTimer -= dt;
+    }
+
+    if (!d.onGround) {
       const gravity = keys.duckHeld ? FAST_FALL_GRAVITY : GRAVITY;
-      dino.vy += gravity * dt;
-      dino.y += dino.vy * dt;
+      d.vy += gravity * dt;
+      d.y += d.vy * dt;
 
-      const standTop = GROUND_Y - STAND_SIZE.height;
-      if (dino.y >= standTop) {
-        dino.y = standTop;
-        dino.vy = 0;
-        dino.onGround = true;
-        spawnDust(dino.x + 14, GROUND_Y, 5);
+      const standTop = GROUND_Y - d.standH;
+      if (d.y >= standTop) {
+        d.y = standTop;
+        d.vy = 0;
+        d.onGround = true;
+        // Soft squash on landing
+        d.scaleX = 1.15;
+        d.scaleY = 0.85;
+        spawnDust(d.x + 28, GROUND_Y, 7);
+        Audio.playLand();
 
-        if (dino.jumpBufferTimer > 0 && !keys.duckHeld) {
+        if (d.jumpBufferTimer > 0 && !keys.duckHeld) {
           performJump();
         } else {
-          dino.ducking = keys.duckHeld;
+          d.ducking = keys.duckHeld;
         }
       }
     } else {
-      // Running leg animation speed scales with run speed
-      const stepInterval = Math.max(0.055, 0.115 * (INITIAL_SPEED / state.speed));
-      dino.animTimer += dt;
-      if (dino.animTimer >= stepInterval) {
-        dino.animTimer = 0;
-        dino.frame = 1 - dino.frame;
-        if (Math.random() < 0.35) {
-          spawnDust(dino.x + 12, GROUND_Y, 1);
-        }
+      d.runCycle += dt * (11 + (state.speed - INITIAL_SPEED) * 0.015);
+      if (Math.random() < (d.ducking ? 0.32 : 0.16)) {
+        spawnDust(d.x + 14, GROUND_Y, 1);
       }
     }
 
-    // Move ground pebbles
-    for (const pebble of state.groundPebbles) {
-      pebble.x -= state.speed * dt;
-      if (pebble.x + pebble.w < 0) {
-        pebble.x = WIDTH + 10 + Math.random() * 60;
-        pebble.y = GROUND_Y + 6 + Math.floor(Math.random() * 14);
-        pebble.w = 2 + Math.floor(Math.random() * 8);
+    // Ground pebbles & grass tufts
+    for (const p of state.scenery.pebbles) {
+      p.x -= state.speed * dt;
+      if (p.x + p.w < -20) {
+        p.x = WIDTH + 20 + Math.random() * 80;
+        p.y = GROUND_Y + 12 + Math.floor(Math.random() * 44);
+        p.w = 6 + Math.floor(Math.random() * 16);
+        p.kind = Math.random() < 0.24 ? 'tuft' : 'pebble';
       }
     }
 
-    // Move clouds
-    for (const cloud of state.clouds) {
-      cloud.x -= state.speed * cloud.speedFactor * dt;
-      if (cloud.x < -70) {
-        cloud.x = WIDTH + 30 + Math.random() * 120;
-        cloud.y = 26 + Math.random() * 74;
-      }
+    // High-speed wind lines for thrill!
+    if (state.speed > 620 && Math.random() < 0.35) {
+      state.speedLines.push({
+        x: WIDTH + 30,
+        y: 40 + Math.random() * (GROUND_Y - 70),
+        len: 45 + Math.random() * 75,
+        alpha: 0.22 + Math.random() * 0.2,
+      });
+    }
+    for (let i = state.speedLines.length - 1; i >= 0; i--) {
+      const sl = state.speedLines[i];
+      sl.x -= state.speed * 1.55 * dt;
+      if (sl.x + sl.len < 0) state.speedLines.splice(i, 1);
     }
 
-    // Twinkle stars
-    for (const star of state.stars) {
-      star.phase += dt * 2.4;
-      star.x -= state.speed * 0.03 * dt;
-      if (star.x < 0) star.x = WIDTH;
-    }
-
-    // Spawn & move obstacles
+    // Obstacles
     state.nextObstacleDist -= state.speed * dt;
     if (state.nextObstacleDist <= 0) {
       spawnObstacle();
@@ -479,11 +581,7 @@
       obs.x -= moveSpeed * dt;
 
       if (obs.type === 'bird') {
-        obs.animTimer += dt;
-        if (obs.animTimer >= 0.16) {
-          obs.animTimer = 0;
-          obs.frame = 1 - obs.frame;
-        }
+        obs.wingPhase += dt * 11.5;
       }
 
       if (rectsOverlap(dinoBox, getObstacleHitbox(obs))) {
@@ -491,15 +589,15 @@
         return;
       }
 
-      if (obs.x + obs.width < -40) {
+      if (obs.x + obs.width < -80) {
         state.obstacles.splice(i, 1);
       }
     }
 
-    updateParticles(dt);
+    updateParticlesAndPopups(dt);
   }
 
-  function updateParticles(dt) {
+  function updateParticlesAndPopups(dt) {
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life -= dt;
@@ -509,190 +607,258 @@
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 260 * dt;
+      p.vy += p.gravity * dt;
+    }
+
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const pop = state.popups[i];
+      pop.life -= dt;
+      if (pop.life <= 0) {
+        state.popups.splice(i, 1);
+        continue;
+      }
+      pop.y += pop.vy * dt;
+      pop.vy *= 0.94;
     }
   }
 
   function handleGameOver() {
     state.mode = 'gameover';
-    state.shakeTimer = 0.18;
-    state.gameOverCooldown = 0.3;
+    state.shakeTimer = 0.24;
+    state.gameOverCooldown = 0.32;
     saveHighScore(state.highScore);
-    spawnDust(state.dino.x + 20, state.dino.y + 20, 10);
+    spawnDust(state.dino.x + 30, state.dino.y + 30, 14, ['#fb7185', '#fde047', '#34d399', '#f59e0b']);
     Audio.playGameOver();
   }
 
-  function formatScore(num) {
-    return String(Math.min(99999, Math.floor(num))).padStart(5, '0');
-  }
-
   function render() {
-    const palette = state.isNight ? PALETTES.night : PALETTES.day;
+    const biomePhase = state.score / BIOME_CYCLE_SCORE;
+    const theme = Art.getBlendedTheme(biomePhase);
+    updateHUD(theme);
 
     ctx.save();
     if (state.shakeTimer > 0) {
-      const mag = (state.shakeTimer / 0.18) * 5;
+      const mag = (state.shakeTimer / 0.24) * 7;
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    // Background
-    ctx.fillStyle = palette.bg;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    // 1. Sky, stars, sun/moon, clouds, 3-layer parallax desert & textured ground
+    Art.drawSkyAndBackdrop(ctx, WIDTH, HEIGHT, GROUND_Y, theme, state.scenery);
 
-    // Night sky: stars & moon
-    if (state.isNight) {
-      for (const star of state.stars) {
-        const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(star.phase));
-        ctx.fillStyle = `rgba(232, 234, 237, ${alpha.toFixed(2)})`;
-        ctx.fillRect(Math.round(star.x), Math.round(star.y), star.size, star.size);
-      }
-      Sprites.draw(ctx, 'moon', WIDTH - 140, 38, palette.muted, 2);
+    // 2. Speed wind lines
+    for (const sl of state.speedLines) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${sl.alpha.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sl.x, sl.y);
+      ctx.lineTo(sl.x + sl.len, sl.y);
+      ctx.stroke();
     }
 
-    // Clouds
-    for (const cloud of state.clouds) {
-      Sprites.draw(ctx, 'cloud', cloud.x, cloud.y, palette.cloud, 2);
-    }
-
-    // Ground horizon line
-    ctx.fillStyle = palette.ink;
-    ctx.fillRect(0, GROUND_Y, WIDTH, 2);
-
-    // Ground pebbles
-    ctx.fillStyle = palette.muted;
-    for (const pebble of state.groundPebbles) {
-      ctx.fillRect(Math.round(pebble.x), pebble.y, pebble.w, pebble.h);
-    }
-
-    // Dust particles
-    ctx.fillStyle = palette.dust;
-    for (const p of state.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
-    }
-    ctx.globalAlpha = 1;
-
-    // Obstacles
+    // 3. Obstacles (cacti + pterodactyls)
     for (const obs of state.obstacles) {
       if (obs.type === 'bird') {
-        const sprite = obs.frame === 0 ? 'birdUp' : 'birdDown';
-        Sprites.draw(ctx, sprite, obs.x, obs.y, palette.ink);
+        Art.drawPterodactyl(ctx, obs, GROUND_Y);
       } else {
-        for (const part of obs.parts) {
-          Sprites.draw(
-            ctx,
-            part.sprite,
-            obs.x + part.offsetX,
-            GROUND_Y - part.height,
-            palette.ink
-          );
-        }
+        Art.drawCactusCluster(ctx, obs, GROUND_Y);
       }
 
       if (showHitboxes) {
         const box = getObstacleHitbox(obs);
-        ctx.strokeStyle = palette.hitbox;
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
         ctx.strokeRect(box.x, box.y, box.w, box.h);
       }
     }
 
-    // Dino sprite
-    const dino = state.dino;
-    let dinoSprite = 'dinoIdle';
-    let drawY = dino.y;
-
-    if (state.mode === 'gameover') {
-      dinoSprite = 'dinoDead';
-      drawY = dino.ducking && dino.onGround ? GROUND_Y - STAND_SIZE.height : dino.y;
-    } else if (state.mode === 'idle') {
-      dinoSprite = state.isBlinking ? 'dinoBlink' : 'dinoIdle';
-    } else if (!dino.onGround) {
-      dinoSprite = 'dinoIdle';
-    } else if (dino.ducking) {
-      dinoSprite = dino.frame === 0 ? 'dinoDuck1' : 'dinoDuck2';
-      drawY = GROUND_Y - DUCK_SIZE.height;
-    } else {
-      dinoSprite = dino.frame === 0 ? 'dinoRun1' : 'dinoRun2';
+    // 4. Particles behind/around Rex
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
-    Sprites.draw(ctx, dinoSprite, dino.x, drawY, palette.ink);
+    // 5. Dino (Rex)
+    Art.drawDino(ctx, state.dino, GROUND_Y, state.mode, elapsed);
 
     if (showHitboxes) {
       const box = getDinoHitbox();
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2;
       ctx.strokeRect(box.x, box.y, box.w, box.h);
     }
 
-    // Score HUD (top-right)
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'top';
-    ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-
-    if (state.highScore > 0) {
-      ctx.fillStyle = palette.muted;
-      ctx.fillText(`HI ${formatScore(state.highScore)}`, WIDTH - 94, 18);
+    // 6. Floating milestone popups
+    for (const pop of state.popups) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
     }
 
-    const hideScoreForBlink =
-      state.milestoneFlashTimer > 0 && Math.floor(state.milestoneFlashTimer * 8) % 2 === 0;
+    // 7. In-canvas glossy Score Pill (top-right)
+    drawScoreOverlay();
 
-    if (!hideScoreForBlink) {
-      const displayedScore =
-        state.milestoneFlashTimer > 0 ? state.milestoneScoreShown : state.score;
-      ctx.fillStyle = palette.ink;
-      ctx.fillText(formatScore(displayedScore), WIDTH - 20, 18);
-    }
-
-    // Idle overlay
+    // 8. State overlays (Idle / Pause / Game Over)
     if (state.mode === 'idle') {
-      ctx.textAlign = 'center';
-      ctx.fillStyle = palette.ink;
-      ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('НАЖМИ SPACE ИЛИ КЛИКНИ, ЧТОБЫ НАЧАТЬ', WIDTH / 2, 102);
-
-      ctx.fillStyle = palette.muted;
-      ctx.font = '400 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('Прыгай через кактусы и приседай под птицами', WIDTH / 2, 130);
-    }
-
-    // Pause overlay
-    if (state.mode === 'paused') {
-      ctx.fillStyle = state.isNight ? 'rgba(24, 26, 29, 0.55)' : 'rgba(255, 255, 255, 0.65)';
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = palette.ink;
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('ПАУЗА', WIDTH / 2, 102);
-
-      ctx.fillStyle = palette.muted;
-      ctx.font = '400 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('Нажми P или Space, чтобы продолжить', WIDTH / 2, 134);
-    }
-
-    // Game Over overlay
-    if (state.mode === 'gameover') {
-      ctx.textAlign = 'center';
-      ctx.fillStyle = palette.ink;
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('G A M E   O V E R', WIDTH / 2, 82);
-
-      const iconSize = Sprites.getSize('restartIcon', 2);
-      Sprites.draw(
-        ctx,
-        'restartIcon',
-        WIDTH / 2 - iconSize.width / 2,
-        118,
-        palette.ink,
-        2
+      drawCenterCard(
+        'ГОТОВ К ЗАБЕГУ?',
+        'Нажми SPACE или кликни, чтобы начать',
+        'Прыгай через цветущие кактусы и приседай под птеродактилями',
+        '#10b981'
       );
-
-      ctx.fillStyle = palette.muted;
-      ctx.font = '400 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillText('Space или клик — сыграть снова', WIDTH / 2, 156);
+    } else if (state.mode === 'paused') {
+      drawDimBackdrop();
+      drawCenterCard(
+        'ПАУЗА',
+        'Нажми P или Space, чтобы продолжить',
+        null,
+        '#38bdf8'
+      );
+    } else if (state.mode === 'gameover') {
+      drawDimBackdrop();
+      drawGameOverCard();
     }
+
+    ctx.restore();
+  }
+
+  function drawScoreOverlay() {
+    const hideBlink =
+      state.milestoneFlashTimer > 0 && Math.floor(state.milestoneFlashTimer * 8) % 2 === 0;
+    const shown = state.milestoneFlashTimer > 0 ? state.milestoneScoreShown : state.score;
+
+    const pillW = 148;
+    const pillH = 44;
+    const x = WIDTH - pillW - 20;
+    const y = 18;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, pillW, pillH, 14);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    if (!hideBlink) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = state.milestoneFlashTimer > 0 ? '#fde047' : '#ffffff';
+      ctx.fillText(formatScore(shown), x + pillW * 0.5, y + pillH * 0.5 + 1);
+    }
+    ctx.restore();
+  }
+
+  function drawDimBackdrop() {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function drawCenterCard(title, subtitle, hint, accentColor) {
+    const cardW = 470;
+    const cardH = hint ? 132 : 106;
+    const cx = WIDTH * 0.5;
+    const x = cx - cardW * 0.5;
+    const y = 84;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, cardW, cardH, 20);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Accent top bar
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.roundRect(cx - 42, y + 12, 84, 4, 2);
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(title, cx, y + 28);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(subtitle, cx, y + 64);
+
+    if (hint) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(hint, cx, y + 94);
+    }
+    ctx.restore();
+  }
+
+  function drawGameOverCard() {
+    const cardW = 430;
+    const cardH = 166;
+    const cx = WIDTH * 0.5;
+    const x = cx - cardW * 0.5;
+    const y = 74;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, cardW, cardH, 22);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+
+    ctx.fillStyle = '#fb7185';
+    ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 20);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(
+      `СЧЁТ: ${formatScore(state.score)}   ·   РЕКОРД: ${formatScore(state.highScore)}`,
+      cx,
+      y + 62
+    );
+
+    // Visual Restart CTA button inside canvas
+    const btnW = 220;
+    const btnH = 42;
+    const bx = cx - btnW * 0.5;
+    const by = y + 102;
+    const btnGrad = ctx.createLinearGradient(bx, by, bx + btnW, by + btnH);
+    btnGrad.addColorStop(0, '#10b981');
+    btnGrad.addColorStop(1, '#059669');
+    ctx.fillStyle = btnGrad;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, btnW, btnH, 12);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('↻  Сыграть снова (Space)', cx, by + btnH * 0.5 + 1);
 
     ctx.restore();
   }
@@ -729,6 +895,14 @@
     soundToggle.setAttribute('aria-pressed', String(muted));
   }
 
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      stageCard.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
   // Keyboard controls
   window.addEventListener('keydown', (e) => {
     const code = e.code;
@@ -749,8 +923,8 @@
     }
 
     if (code === 'KeyP' || code === 'Escape') {
-      e.preventDefault();
       if (state.mode === 'playing' || state.mode === 'paused') {
+        e.preventDefault();
         togglePause();
       }
       return;
@@ -760,6 +934,12 @@
       e.preventDefault();
       Audio.toggleMute();
       updateSoundUI();
+      return;
+    }
+
+    if (code === 'KeyF') {
+      e.preventDefault();
+      toggleFullscreen();
       return;
     }
 
@@ -783,7 +963,6 @@
     }
   });
 
-  // Auto-pause if user switches tabs mid-run
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state.mode === 'playing') {
       state.mode = 'paused';
@@ -791,7 +970,6 @@
     }
   });
 
-  // Mouse / tap directly on canvas
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     keys.jumpHeld = true;
@@ -805,7 +983,7 @@
     }
   });
 
-  // Dedicated mobile buttons
+  // Mobile buttons
   jumpBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     keys.jumpHeld = true;
@@ -834,7 +1012,6 @@
     keys.duckHeld = false;
   });
 
-  // Toolbar buttons
   soundToggle.addEventListener('click', () => {
     Audio.toggleMute();
     updateSoundUI();
@@ -845,6 +1022,11 @@
     if (state.mode === 'playing' || state.mode === 'paused') {
       togglePause();
     }
+    canvas.focus();
+  });
+
+  fullscreenToggle.addEventListener('click', () => {
+    toggleFullscreen();
     canvas.focus();
   });
 
