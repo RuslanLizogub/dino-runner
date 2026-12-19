@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dino Runner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="title-group">
+        <h1 class="title">DINO RUNNER</h1>
+        <span class="badge">v1.0</span>
+      </div>
+      <div class="toolbar">
+        <button id="soundToggle" class="icon-btn" type="button" aria-label="Переключить звук" title="Звук (M)">
+          <span id="soundIcon" aria-hidden="true">🔊</span>
+          <span class="btn-label">Звук</span>
+        </button>
+        <button id="pauseToggle" class="icon-btn" type="button" aria-label="Пауза" title="Пауза (P)">
+          <span id="pauseIcon" aria-hidden="true">⏸</span>
+          <span id="pauseLabel" class="btn-label">Пауза</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="stage-card" aria-label="Игровое поле Dino Runner">
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="800" height="260" tabindex="0" aria-label="Игра Dino Runner"></canvas>
+      </div>
+
+      <div class="touch-controls" aria-label="Сенсорное управление">
+        <button id="duckBtn" class="touch-btn" type="button">↓ Присесть</button>
+        <button id="jumpBtn" class="touch-btn touch-btn-primary" type="button">↑ Прыжок</button>
+      </div>
+    </section>
+
+    <section class="controls-bar" aria-label="Подсказки по управлению">
+      <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — прыжок (удерживай для высокого)</div>
+      <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присесть / быстрое падение</div>
+      <div class="hint"><kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>H</kbd> — хитбоксы</div>
+    </section>
+  </main>
+
+  <script src="js/sprites.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
