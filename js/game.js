@@ -8,6 +8,9 @@
   const pauseIcon = document.getElementById('pauseIcon');
   const pauseLabel = document.getElementById('pauseLabel');
   const fullscreenToggle = document.getElementById('fullscreenToggle');
+  const leaderboardToggle = document.getElementById('leaderboardToggle');
+  const worldBestPill = document.getElementById('worldBestPill');
+  const worldBestLabel = document.getElementById('worldBestLabel');
   const biomeIconEl = document.getElementById('biomeIcon');
   const biomeLabelEl = document.getElementById('biomeLabel');
   const speedLabelEl = document.getElementById('speedLabel');
@@ -15,16 +18,33 @@
   const jumpBtn = document.getElementById('jumpBtn');
   const duckBtn = document.getElementById('duckBtn');
 
+  // Post-run score submit bar & leaderboard modal
+  const submitBar = document.getElementById('submitBar');
+  const submitHeadline = document.getElementById('submitHeadline');
+  const submitSubtext = document.getElementById('submitSubtext');
+  const playerNameInput = document.getElementById('playerNameInput');
+  const submitScoreBtn = document.getElementById('submitScoreBtn');
+  const openBoardFromBarBtn = document.getElementById('openBoardFromBarBtn');
+  const leaderboardModal = document.getElementById('leaderboardModal');
+  const modalMeta = document.getElementById('modalMeta');
+  const modalCurrentScore = document.getElementById('modalCurrentScore');
+  const modalLocalBest = document.getElementById('modalLocalBest');
+  const modalWorldBest = document.getElementById('modalWorldBest');
+  const leaderboardBody = document.getElementById('leaderboardBody');
+  const refreshBoardBtn = document.getElementById('refreshBoardBtn');
+  const closeBoardBtn = document.getElementById('closeBoardBtn');
+
   const Art = window.DinoArt;
   const Audio = window.DinoAudio;
+  const Leaderboard = window.DinoLeaderboard;
 
-  // Bigger, modern widescreen logical viewport
+  // Widescreen logical viewport
   const WIDTH = 1100;
   const HEIGHT = 400;
   const GROUND_Y = 330;
   const DINO_X = 96;
 
-  // Physics constants (tuned for spacious 1100x400 canvas)
+  // Physics constants
   const GRAVITY = 2750;
   const FAST_FALL_GRAVITY = 6800;
   const JUMP_VELOCITY = -930;
@@ -36,7 +56,7 @@
   const SPEED_ACCEL = 13.5;
   const SCORE_RATE = 12;
   const BIRD_UNLOCK_SCORE = 120;
-  const BIOME_CYCLE_SCORE = 350; // Smoothly shifts Day -> Sunset -> Night -> Day
+  const BIOME_CYCLE_SCORE = 350;
   const HIGH_SCORE_KEY = 'dino_runner_high_score_v1';
 
   const FLOWER_COLORS = ['#fb7185', '#f472b6', '#fbbf24', '#fb923c', null];
@@ -69,6 +89,21 @@
     return String(Math.min(99999, Math.floor(num))).padStart(5, '0');
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatShortDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });
+  }
+
   const keys = {
     jumpHeld: false,
     duckHeld: false,
@@ -78,12 +113,16 @@
   let lastTimestamp = 0;
   let elapsed = 0;
   let activeBodyTheme = 'day';
+  let modalOpen = false;
+  let scoreSubmittedForRun = false;
 
   const state = {
     mode: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
     speed: INITIAL_SPEED,
     score: 0,
     highScore: loadHighScore(),
+    runDurationSec: 0,
+    maxSpeedMult: 1.0,
     newRecordBroken: false,
     lastMilestone: 0,
     milestoneFlashTimer: 0,
@@ -175,10 +214,140 @@
     syncOuterTheme(theme.name);
   }
 
+  function renderLeaderboardUI(data) {
+    if (data.best) {
+      worldBestLabel.textContent = `${formatScore(data.best.score)} · ${data.best.name}`;
+      modalWorldBest.textContent = `${formatScore(data.best.score)} (${data.best.name})`;
+    } else if (!data.loaded) {
+      worldBestLabel.textContent = '...';
+      modalWorldBest.textContent = '...';
+    } else if (data.error) {
+      worldBestLabel.textContent = 'офлайн';
+      modalWorldBest.textContent = 'офлайн';
+    } else {
+      worldBestLabel.textContent = 'пусто';
+      modalWorldBest.textContent = 'пока нет';
+    }
+
+    modalCurrentScore.textContent = formatScore(state.score);
+    modalLocalBest.textContent = formatScore(state.highScore);
+
+    if (!data.loaded) {
+      modalMeta.textContent = 'Загрузка мирового рейтинга...';
+      leaderboardBody.innerHTML = '<div class="board-empty">Подключаемся к базе рекордов...</div>';
+      return;
+    }
+
+    if (data.error) {
+      modalMeta.textContent = 'Не удалось загрузить рейтинг (локальный рекорд работает)';
+      leaderboardBody.innerHTML = `<div class="board-empty">Сервер временно недоступен (${escapeHtml(data.error)}). Нажми ↻, чтобы попробовать снова.</div>`;
+      return;
+    }
+
+    modalMeta.textContent = `Всего забегов: ${data.totalRuns} · Игроков в базе: ${data.totalPlayers}`;
+
+    if (!data.top.length) {
+      leaderboardBody.innerHTML = '<div class="board-empty">Таблица пока пуста — сыграй первый забег и стань #1! 🏆</div>';
+      return;
+    }
+
+    const myName = (Leaderboard.getSavedName() || '').trim().toLowerCase();
+    const medals = ['🥇', '🥈', '🥉'];
+
+    const rows = data.top
+      .map((entry, i) => {
+        const rankLabel = medals[i] || `#${entry.rank}`;
+        const isMe = myName && entry.name.toLowerCase() === myName;
+        return `
+          <tr class="${isMe ? 'is-me' : ''}">
+            <td class="rank-cell">${rankLabel}</td>
+            <td>${escapeHtml(entry.name)}${isMe ? ' <span style="opacity:0.65">(ты)</span>' : ''}</td>
+            <td class="num score-cell">${formatScore(entry.score)}</td>
+            <td class="num">${Number(entry.maxSpeed || 1).toFixed(1)}x</td>
+            <td class="num date-cell">${formatShortDate(entry.createdAt)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    leaderboardBody.innerHTML = `
+      <table class="board-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Игрок</th>
+            <th class="num">Счёт</th>
+            <th class="num">Скорость</th>
+            <th class="num">Дата</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function openLeaderboardModal() {
+    if (state.mode === 'playing') {
+      state.mode = 'paused';
+      updatePauseUI();
+    }
+    modalOpen = true;
+    leaderboardModal.classList.remove('hidden');
+    renderLeaderboardUI(Leaderboard.getCached());
+    Leaderboard.fetchLeaderboard(10);
+  }
+
+  function closeLeaderboardModal() {
+    modalOpen = false;
+    leaderboardModal.classList.add('hidden');
+    canvas.focus();
+  }
+
+  function showSubmitBar() {
+    const scoreInt = Math.floor(state.score);
+    if (scoreInt < 5) {
+      submitBar.classList.add('hidden');
+      return;
+    }
+
+    scoreSubmittedForRun = false;
+    submitScoreBtn.disabled = false;
+    submitScoreBtn.textContent = 'Отправить';
+
+    const cached = Leaderboard.getCached();
+    const worldBest = cached.best ? cached.best.score : 0;
+
+    if (scoreInt > worldBest && cached.loaded && !cached.error) {
+      submitHeadline.textContent = `🎉 Новый мировой рекорд: ${formatScore(scoreInt)}!`;
+      submitSubtext.textContent = worldBest > 0
+        ? `Ты побил предыдущий рекорд (${formatScore(worldBest)} · ${cached.best.name})`
+        : 'Стань первым чемпионом в глобальной таблице!';
+    } else {
+      submitHeadline.textContent = `Забег завершён: ${formatScore(scoreInt)} очков`;
+      submitSubtext.textContent = worldBest > 0
+        ? `Мировой рекорд сейчас: ${formatScore(worldBest)} (${cached.best.name})`
+        : 'Отправь результат в общую таблицу рекордов';
+    }
+
+    if (!playerNameInput.value) {
+      playerNameInput.value = Leaderboard.getSavedName();
+    }
+    submitBar.classList.remove('hidden');
+  }
+
+  function hideSubmitBar() {
+    submitBar.classList.add('hidden');
+    if (document.activeElement === playerNameInput) {
+      playerNameInput.blur();
+    }
+  }
+
   function resetGame(startImmediately = true) {
     state.mode = startImmediately ? 'playing' : 'idle';
     state.speed = INITIAL_SPEED;
     state.score = 0;
+    state.runDurationSec = 0;
+    state.maxSpeedMult = 1.0;
     state.newRecordBroken = false;
     state.lastMilestone = 0;
     state.milestoneFlashTimer = 0;
@@ -200,6 +369,7 @@
     state.popups = [];
     state.speedLines = [];
     state.nextObstacleDist = 420;
+    hideSubmitBar();
     updatePauseUI();
   }
 
@@ -251,6 +421,8 @@
   }
 
   function triggerJump() {
+    if (modalOpen) return;
+
     if (state.mode === 'idle') {
       resetGame(true);
       performJump();
@@ -282,7 +454,6 @@
     d.onGround = false;
     d.ducking = false;
     d.jumpBufferTimer = 0;
-    // Expressive vertical stretch on takeoff
     d.scaleX = 0.86;
     d.scaleY = 1.16;
     spawnDust(d.x + 28, GROUND_Y, 8);
@@ -301,8 +472,6 @@
     const isBird = canSpawnBird && Math.random() < birdChance;
 
     if (isBird) {
-      // 3 distinct heights relative to GROUND_Y = 330:
-      // low (284): jump over | mid (254): duck under! | high (204): stay on ground
       const lanes = [
         { y: GROUND_Y - 46, label: 'low' },
         { y: GROUND_Y - 76, label: 'mid' },
@@ -326,7 +495,6 @@
       return;
     }
 
-    // Cactus cluster (1 to 3 colorful desert cacti)
     const maxCount = state.score > 260 ? 3 : state.score > 70 ? 2 : 1;
     const count = 1 + Math.floor(Math.random() * maxCount);
     const parts = [];
@@ -414,7 +582,6 @@
   function update(dt) {
     elapsed += dt;
 
-    // Gentle cloud & star drift even on idle screen for lively atmosphere
     const driftSpeed = state.mode === 'playing' ? state.speed : 55;
     for (const c of state.scenery.clouds) {
       c.x -= driftSpeed * c.speedFactor * dt;
@@ -448,7 +615,9 @@
     }
 
     // Playing state
+    state.runDurationSec += dt;
     state.speed = Math.min(MAX_SPEED, state.speed + SPEED_ACCEL * dt);
+    state.maxSpeedMult = Math.max(state.maxSpeedMult, state.speed / INITIAL_SPEED);
 
     const prevScoreInt = Math.floor(state.score);
     state.score += SCORE_RATE * (state.speed / INITIAL_SPEED) * dt;
@@ -463,7 +632,6 @@
       state.highScore = scoreInt;
     }
 
-    // 100-point milestone celebration
     const milestone = Math.floor(scoreInt / 100) * 100;
     if (milestone >= 100 && milestone > state.lastMilestone && prevScoreInt < milestone) {
       state.lastMilestone = milestone;
@@ -478,12 +646,10 @@
       state.milestoneFlashTimer -= dt;
     }
 
-    // Parallax offsets
     state.scenery.farOffset += state.speed * 0.08 * dt;
     state.scenery.midOffset += state.speed * 0.2 * dt;
     state.scenery.nearOffset += state.speed * 0.42 * dt;
 
-    // Shooting star at night
     state.scenery.shootingStarTimer -= dt;
     if (state.scenery.shootingStarTimer <= 0) {
       state.scenery.shootingStarTimer = 4 + Math.random() * 5;
@@ -502,7 +668,6 @@
       if (st.alpha <= 0) state.scenery.shootingStar = null;
     }
 
-    // Dino squash-and-stretch elastic return
     const d = state.dino;
     d.scaleX += (1 - d.scaleX) * Math.min(1, dt * 14);
     d.scaleY += (1 - d.scaleY) * Math.min(1, dt * 14);
@@ -522,7 +687,6 @@
         d.y = standTop;
         d.vy = 0;
         d.onGround = true;
-        // Soft squash on landing
         d.scaleX = 1.15;
         d.scaleY = 0.85;
         spawnDust(d.x + 28, GROUND_Y, 7);
@@ -541,7 +705,6 @@
       }
     }
 
-    // Ground pebbles & grass tufts
     for (const p of state.scenery.pebbles) {
       p.x -= state.speed * dt;
       if (p.x + p.w < -20) {
@@ -552,7 +715,6 @@
       }
     }
 
-    // High-speed wind lines for thrill!
     if (state.speed > 620 && Math.random() < 0.35) {
       state.speedLines.push({
         x: WIDTH + 30,
@@ -567,7 +729,6 @@
       if (sl.x + sl.len < 0) state.speedLines.splice(i, 1);
     }
 
-    // Obstacles
     state.nextObstacleDist -= state.speed * dt;
     if (state.nextObstacleDist <= 0) {
       spawnObstacle();
@@ -629,6 +790,7 @@
     saveHighScore(state.highScore);
     spawnDust(state.dino.x + 30, state.dino.y + 30, 14, ['#fb7185', '#fde047', '#34d399', '#f59e0b']);
     Audio.playGameOver();
+    showSubmitBar();
   }
 
   function render() {
@@ -642,10 +804,8 @@
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    // 1. Sky, stars, sun/moon, clouds, 3-layer parallax desert & textured ground
     Art.drawSkyAndBackdrop(ctx, WIDTH, HEIGHT, GROUND_Y, theme, state.scenery);
 
-    // 2. Speed wind lines
     for (const sl of state.speedLines) {
       ctx.strokeStyle = `rgba(255, 255, 255, ${sl.alpha.toFixed(2)})`;
       ctx.lineWidth = 2;
@@ -656,7 +816,6 @@
       ctx.stroke();
     }
 
-    // 3. Obstacles (cacti + pterodactyls)
     for (const obs of state.obstacles) {
       if (obs.type === 'bird') {
         Art.drawPterodactyl(ctx, obs, GROUND_Y);
@@ -672,7 +831,6 @@
       }
     }
 
-    // 4. Particles behind/around Rex
     for (const p of state.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -683,7 +841,6 @@
       ctx.restore();
     }
 
-    // 5. Dino (Rex)
     Art.drawDino(ctx, state.dino, GROUND_Y, state.mode, elapsed);
 
     if (showHitboxes) {
@@ -693,7 +850,6 @@
       ctx.strokeRect(box.x, box.y, box.w, box.h);
     }
 
-    // 6. Floating milestone popups
     for (const pop of state.popups) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
@@ -707,10 +863,8 @@
       ctx.restore();
     }
 
-    // 7. In-canvas glossy Score Pill (top-right)
     drawScoreOverlay();
 
-    // 8. State overlays (Idle / Pause / Game Over)
     if (state.mode === 'idle') {
       drawCenterCard(
         'ГОТОВ К ЗАБЕГУ?',
@@ -738,14 +892,15 @@
     const hideBlink =
       state.milestoneFlashTimer > 0 && Math.floor(state.milestoneFlashTimer * 8) % 2 === 0;
     const shown = state.milestoneFlashTimer > 0 ? state.milestoneScoreShown : state.score;
+    const worldBest = Leaderboard.getCached().best;
 
-    const pillW = 148;
+    const pillW = worldBest ? 268 : 148;
     const pillH = 44;
     const x = WIDTH - pillW - 20;
     const y = 18;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
     ctx.beginPath();
     ctx.roundRect(x, y, pillW, pillH, 14);
     ctx.fill();
@@ -754,12 +909,25 @@
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
+    ctx.textBaseline = 'middle';
+
+    if (worldBest) {
+      // Global Best target on left half
+      ctx.textAlign = 'left';
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText(`BEST ${formatScore(worldBest.score)}`, x + 14, y + pillH * 0.5 + 1);
+
+      // Divider
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(x + 128, y + 10, 1, pillH - 20);
+    }
+
     if (!hideBlink) {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
       ctx.font = '800 24px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.fillStyle = state.milestoneFlashTimer > 0 ? '#fde047' : '#ffffff';
-      ctx.fillText(formatScore(shown), x + pillW * 0.5, y + pillH * 0.5 + 1);
+      ctx.fillText(formatScore(shown), x + pillW - 16, y + pillH * 0.5 + 1);
     }
     ctx.restore();
   }
@@ -786,7 +954,6 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Accent top bar
     ctx.fillStyle = accentColor;
     ctx.beginPath();
     ctx.roundRect(cx - 42, y + 12, 84, 4, 2);
@@ -811,14 +978,15 @@
   }
 
   function drawGameOverCard() {
-    const cardW = 430;
-    const cardH = 166;
+    const worldBest = Leaderboard.getCached().best;
+    const cardW = 470;
+    const cardH = 178;
     const cx = WIDTH * 0.5;
     const x = cx - cardW * 0.5;
-    const y = 74;
+    const y = 66;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
     ctx.beginPath();
     ctx.roundRect(x, y, cardW, cardH, 22);
     ctx.fill();
@@ -831,22 +999,28 @@
     ctx.textBaseline = 'top';
 
     ctx.fillStyle = '#fb7185';
-    ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 20);
+    ctx.font = '800 27px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 18);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(
-      `СЧЁТ: ${formatScore(state.score)}   ·   РЕКОРД: ${formatScore(state.highScore)}`,
+      `СЧЁТ: ${formatScore(state.score)}   ·   ТВОЙ: ${formatScore(state.highScore)}`,
       cx,
-      y + 62
+      y + 58
     );
 
-    // Visual Restart CTA button inside canvas
-    const btnW = 220;
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    const worldLine = worldBest
+      ? `МИРОВОЙ РЕКОРД: ${formatScore(worldBest.score)} (${worldBest.name})`
+      : 'МИРОВОЙ РЕКОРД: сохрани свой результат ниже!';
+    ctx.fillText(worldLine, cx, y + 84);
+
+    const btnW = 228;
     const btnH = 42;
     const bx = cx - btnW * 0.5;
-    const by = y + 102;
+    const by = y + 114;
     const btnGrad = ctx.createLinearGradient(bx, by, bx + btnW, by + btnH);
     btnGrad.addColorStop(0, '#10b981');
     btnGrad.addColorStop(1, '#059669');
@@ -903,9 +1077,74 @@
     }
   }
 
+  function isTypingInField() {
+    const el = document.activeElement;
+    return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
+  }
+
+  // Score submission handler
+  submitBar.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (scoreSubmittedForRun) return;
+
+    const scoreInt = Math.floor(state.score);
+    if (scoreInt < 1) return;
+
+    submitScoreBtn.disabled = true;
+    submitScoreBtn.textContent = 'Сохраняю...';
+    submitSubtext.textContent = 'Отправляем забег на сервер...';
+
+    try {
+      const res = await Leaderboard.submitScore({
+        name: playerNameInput.value,
+        score: scoreInt,
+        durationSec: Math.max(0.6, state.runDurationSec),
+        maxSpeed: Number(state.maxSpeedMult.toFixed(1)),
+      });
+
+      scoreSubmittedForRun = true;
+      submitScoreBtn.textContent = 'Сохранено ✓';
+
+      if (res.isNewWorldRecord) {
+        submitHeadline.textContent = `🏆 Ты #1 в мире! (${formatScore(scoreInt)})`;
+        submitSubtext.textContent = `Ник: ${res.playerName} · Результат в топе рейтинга`;
+      } else if (res.isNewPersonalBest && res.rank) {
+        submitHeadline.textContent = `Сохранено! Твоё место: #${res.rank}`;
+        submitSubtext.textContent = `Личный рекорд в рейтинге обновлён (${res.playerName})`;
+      } else if (res.rank) {
+        submitHeadline.textContent = `Забег учтён · Твоё место в топе: #${res.rank}`;
+        submitSubtext.textContent = `Твой лучший результат в базе выше текущего забега`;
+      } else {
+        submitHeadline.textContent = 'Забег отправлен в базу!';
+        submitSubtext.textContent = 'Попробуй побить порог Топ-100';
+      }
+
+      playerNameInput.blur();
+    } catch (err) {
+      submitScoreBtn.disabled = false;
+      submitScoreBtn.textContent = 'Повторить';
+      submitSubtext.textContent = `Не удалось отправить: ${err instanceof Error ? err.message : 'ошибка сети'}`;
+    }
+  });
+
   // Keyboard controls
   window.addEventListener('keydown', (e) => {
     const code = e.code;
+
+    if (modalOpen) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeLeaderboardModal();
+      }
+      return;
+    }
+
+    if (isTypingInField()) {
+      if (code === 'Escape') {
+        playerNameInput.blur();
+      }
+      return;
+    }
 
     if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
       e.preventDefault();
@@ -940,6 +1179,12 @@
     if (code === 'KeyF') {
       e.preventDefault();
       toggleFullscreen();
+      return;
+    }
+
+    if (code === 'KeyL') {
+      e.preventDefault();
+      openLeaderboardModal();
       return;
     }
 
@@ -1030,6 +1275,18 @@
     canvas.focus();
   });
 
+  leaderboardToggle.addEventListener('click', openLeaderboardModal);
+  worldBestPill.addEventListener('click', openLeaderboardModal);
+  openBoardFromBarBtn.addEventListener('click', openLeaderboardModal);
+  closeBoardBtn.addEventListener('click', closeLeaderboardModal);
+  refreshBoardBtn.addEventListener('click', () => Leaderboard.fetchLeaderboard(10));
+
+  leaderboardModal.addEventListener('click', (e) => {
+    if (e.target === leaderboardModal) {
+      closeLeaderboardModal();
+    }
+  });
+
   window.addEventListener('resize', setupCanvasResolution);
 
   // Boot
@@ -1037,5 +1294,7 @@
   initScenery();
   updateSoundUI();
   updatePauseUI();
+  Leaderboard.subscribe(renderLeaderboardUI);
+  Leaderboard.fetchLeaderboard(10);
   requestAnimationFrame(loop);
 })();

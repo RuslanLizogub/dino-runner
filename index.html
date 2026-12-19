@@ -14,9 +14,9 @@
         <div class="brand-text">
           <div class="title-row">
             <h1 class="title">Dino Runner</h1>
-            <span class="version-pill">v2.0</span>
+            <span class="version-pill">v2.1</span>
           </div>
-          <p class="subtitle">Desert Dash · Аркадный раннер</p>
+          <p class="subtitle">Desert Dash · Мировой рейтинг</p>
         </div>
       </div>
 
@@ -29,13 +29,23 @@
           <span aria-hidden="true">⚡</span>
           <span id="speedLabel">1.0x</span>
         </div>
-        <div class="stat-pill stat-pill-gold" title="Лучший результат">
+        <div class="stat-pill stat-pill-gold" title="Твой личный лучший результат">
           <span aria-hidden="true">🏆</span>
+          <span class="pill-prefix">Ты:</span>
           <span id="hiScoreLabel">00000</span>
         </div>
+        <button id="worldBestPill" class="stat-pill stat-pill-world" type="button" title="Открыть мировой рейтинг (L)">
+          <span aria-hidden="true">🌍</span>
+          <span class="pill-prefix">Топ:</span>
+          <span id="worldBestLabel">...</span>
+        </button>
       </div>
 
       <div class="toolbar">
+        <button id="leaderboardToggle" class="ctrl-btn" type="button" aria-label="Рейтинг игроков" title="Рейтинг игроков (L)">
+          <span aria-hidden="true">🏅</span>
+          <span class="btn-label">Рейтинг</span>
+        </button>
         <button id="soundToggle" class="ctrl-btn" type="button" aria-label="Переключить звук" title="Звук (M)">
           <span id="soundIcon" aria-hidden="true">🔊</span>
           <span class="btn-label">Звук</span>
@@ -56,6 +66,26 @@
         <canvas id="gameCanvas" width="1100" height="400" tabindex="0" aria-label="Игра Dino Runner"></canvas>
       </div>
 
+      <!-- Compact post-run submit bar (appears on Game Over) -->
+      <form id="submitBar" class="submit-bar hidden" autocomplete="off">
+        <div class="submit-summary">
+          <span id="submitHeadline" class="submit-headline">Сохрани результат в общий рейтинг!</span>
+          <span id="submitSubtext" class="submit-subtext"></span>
+        </div>
+        <div class="submit-controls">
+          <input
+            id="playerNameInput"
+            class="name-input"
+            type="text"
+            maxlength="16"
+            placeholder="Твой ник (до 16 симв.)"
+            aria-label="Имя игрока"
+          />
+          <button id="submitScoreBtn" class="submit-btn" type="submit">Отправить</button>
+          <button id="openBoardFromBarBtn" class="secondary-btn" type="button">Топ-10</button>
+        </div>
+      </form>
+
       <div class="touch-controls" aria-label="Сенсорное управление">
         <button id="duckBtn" class="touch-btn touch-btn-duck" type="button">↓ Присесть</button>
         <button id="jumpBtn" class="touch-btn touch-btn-jump" type="button">↑ Прыжок</button>
@@ -65,12 +95,48 @@
     <footer class="controls-bar" aria-label="Подсказки по управлению">
       <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — прыжок (удерживай выше)</div>
       <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присесть / быстрое падение</div>
-      <div class="hint"><kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — полный экран · <kbd>H</kbd> — хитбоксы</div>
+      <div class="hint"><kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — экран · <kbd>H</kbd> — хитбоксы</div>
     </footer>
   </main>
 
+  <!-- Global Leaderboard Modal -->
+  <div id="leaderboardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalTitle" class="modal-title">🌍 Мировой рейтинг</h2>
+          <p id="modalMeta" class="modal-meta">Загрузка лучших забегов...</p>
+        </div>
+        <div class="modal-actions">
+          <button id="refreshBoardBtn" class="ctrl-btn" type="button" title="Обновить рейтинг">↻</button>
+          <button id="closeBoardBtn" class="ctrl-btn" type="button" aria-label="Закрыть">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-summary">
+        <div class="summary-box">
+          <span class="summary-label">Текущий / последний</span>
+          <strong id="modalCurrentScore" class="summary-value">00000</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">Твой лучший</span>
+          <strong id="modalLocalBest" class="summary-value">00000</strong>
+        </div>
+        <div class="summary-box summary-box-world">
+          <span class="summary-label">Мировой рекорд</span>
+          <strong id="modalWorldBest" class="summary-value">—</strong>
+        </div>
+      </div>
+
+      <div id="leaderboardBody" class="leaderboard-body">
+        <div class="board-empty">Загружаем таблицу лидеров...</div>
+      </div>
+    </div>
+  </div>
+
   <script src="js/art.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/leaderboard.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
