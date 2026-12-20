@@ -109,6 +109,10 @@ window.DinoLeaderboard = (() => {
         version,
         characterFilter: character,
         isCurrentVersion: version === GAME_VERSION,
+        best: null,
+        top: [],
+        totalRuns: 0,
+        totalPlayers: 0,
         loaded: false,
         error: null,
       };
@@ -154,6 +158,10 @@ window.DinoLeaderboard = (() => {
           version,
           characterFilter: character,
           isCurrentVersion: version === GAME_VERSION,
+          best: null,
+          top: [],
+          totalRuns: 0,
+          totalPlayers: 0,
           loaded: true,
           error: errMsg,
         };

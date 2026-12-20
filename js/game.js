@@ -466,13 +466,31 @@
       ? `🌍 Рейтинг · ${filterHero.icon} ${filterHero.name} (${verShort})`
       : `🌍 Світовий рейтинг · ${verShort}`;
 
+    modalCurrentScore.textContent = formatScore(state.score);
+    modalLocalBest.textContent = formatScore(state.highScore);
+
+    if (!modal.loaded) {
+      worldRecordSpotlight.classList.add('hidden');
+      modalMeta.textContent = filterHero
+        ? `Завантаження рейтингу (${filterHero.icon} ${filterHero.name} · ${verShort})...`
+        : `Завантаження рейтингу (${verShort})...`;
+      leaderboardBody.innerHTML = '<div class="board-empty">Підключаємося до бази рекордів...</div>';
+      return;
+    }
+
+    if (modal.error) {
+      worldRecordSpotlight.classList.add('hidden');
+      modalMeta.textContent = 'Не вдалося завантажити рейтинг (локальний рекорд працює)';
+      leaderboardBody.innerHTML = `<div class="board-empty">Сервер тимчасово недоступний (${escapeHtml(modal.error)}). Натисни ↻, щоб спробувати знову.</div>`;
+      return;
+    }
+
     if (modal.best) {
       const bestHero = Progression.getRunCharacterMeta(modal.best.character);
       const bestLevel = modal.best.level || Math.floor(modal.best.score / 1000) + 1;
       const bestWhen = formatDateTime(modal.best.createdAt);
       const bestDur = formatDuration(modal.best.durationSec);
 
-      worldRecordSpotlight.classList.remove('hidden');
       spotlightKicker.textContent = filterHero
         ? `👑 РЕКОРД ГЕРОЯ (${filterHero.icon} ${filterHero.name.toUpperCase()}) · ${verShort.toUpperCase()}`
         : `👑 СВІТОВИЙ РЕКОРД · ${verShort.toUpperCase()}`;
@@ -485,23 +503,9 @@
         metaParts.push(`🎯 ${modal.best.kills}`);
       }
       spotlightMeta.textContent = metaParts.join(' · ');
+      worldRecordSpotlight.classList.remove('hidden');
     } else {
       worldRecordSpotlight.classList.add('hidden');
-    }
-
-    modalCurrentScore.textContent = formatScore(state.score);
-    modalLocalBest.textContent = formatScore(state.highScore);
-
-    if (!modal.loaded) {
-      modalMeta.textContent = `Завантаження рейтингу (${verShort})...`;
-      leaderboardBody.innerHTML = '<div class="board-empty">Підключаємося до бази рекордів...</div>';
-      return;
-    }
-
-    if (modal.error) {
-      modalMeta.textContent = 'Не вдалося завантажити рейтинг (локальний рекорд працює)';
-      leaderboardBody.innerHTML = `<div class="board-empty">Сервер тимчасово недоступний (${escapeHtml(modal.error)}). Натисни ↻, щоб спробувати знову.</div>`;
-      return;
     }
 
     const filterNote = filterHero
@@ -584,10 +588,6 @@
     modalVersion = GAME_VERSION;
     modalCharacterFilter = 'all';
     leaderboardModal.classList.remove('hidden');
-    renderLeaderboardUI({
-      season: Leaderboard.getCached(),
-      modal: Leaderboard.getModalData(),
-    });
     refreshModalLeaderboard();
   }
 
