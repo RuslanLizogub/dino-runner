@@ -58,6 +58,15 @@ window.DinoAudio = (() => {
     playNote(1046.5, 1046.5, 0.22, 'sine', 0.12, 0.22);
   }
 
+  function playLevelUp() {
+    // Bold heroic fanfare on crossing every 1000 points!
+    playNote(523.25, 523.25, 0.09, 'triangle', 0.13, 0);      // C5
+    playNote(659.25, 659.25, 0.09, 'triangle', 0.13, 0.08);   // E5
+    playNote(783.99, 783.99, 0.09, 'triangle', 0.14, 0.16);   // G5
+    playNote(1046.5, 1046.5, 0.16, 'triangle', 0.14, 0.24);   // C6
+    playNote(1318.5, 1318.5, 0.28, 'sine', 0.12, 0.34);       // E6
+  }
+
   function playGameOver() {
     playNote(290, 210, 0.13, 'sawtooth', 0.08, 0);
     playNote(210, 125, 0.28, 'triangle', 0.12, 0.12);
@@ -76,6 +85,7 @@ window.DinoAudio = (() => {
     playJump,
     playLand,
     playMilestone,
+    playLevelUp,
     playGameOver,
     isMuted,
     toggleMute,

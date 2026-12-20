@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dino Runner v2 — Desert Dash</title>
+  <title>Dino Runner v3 — Desert Dash</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="page">
     <header class="topbar">
       <div class="brand">
-        <div class="logo-mark" aria-hidden="true">🦖</div>
+        <div id="brandLogo" class="logo-mark" aria-hidden="true">🦖</div>
         <div class="brand-text">
           <div class="title-row">
             <h1 class="title">Dino Runner</h1>
-            <span class="version-pill">v2.1</span>
+            <span class="version-pill">v3.0</span>
           </div>
-          <p class="subtitle">Desert Dash · Мировой рейтинг</p>
+          <p class="subtitle">Desert Dash · Герои и уровни сложности</p>
         </div>
       </div>
 
@@ -62,6 +62,33 @@
     </header>
 
     <section id="stageCard" class="stage-card" aria-label="Игровое поле Dino Runner">
+      <!-- Hero Picker + Live Difficulty Tier Bar -->
+      <div class="stage-strip">
+        <div class="hero-picker" role="radiogroup" aria-label="Выбор персонажа">
+          <span class="strip-label">Герой:</span>
+          <button class="hero-btn active" type="button" data-character="dino" aria-checked="true" title="Рекс — изумрудный динозаврик (1)">
+            <span class="hero-emoji" aria-hidden="true">🦖</span>
+            <span class="hero-name">Рекс</span>
+          </button>
+          <button class="hero-btn" type="button" data-character="lara" aria-checked="false" title="Лара — искательница приключений (2)">
+            <span class="hero-emoji" aria-hidden="true">🏹</span>
+            <span class="hero-name">Лара</span>
+          </button>
+          <button class="hero-btn" type="button" data-character="geralt" aria-checked="false" title="Геральт из Ривии — Ведьмак (3)">
+            <span class="hero-emoji" aria-hidden="true">⚔️</span>
+            <span class="hero-name">Геральт</span>
+          </button>
+        </div>
+
+        <div class="tier-hud" title="Сложность растёт каждые 1000 очков">
+          <span id="tierBadge" class="tier-badge">🔥 Ур. 1 · Разминка</span>
+          <div class="tier-progress-track" aria-hidden="true">
+            <div id="tierProgressFill" class="tier-progress-fill" style="width: 0%"></div>
+          </div>
+          <span id="tierNextLabel" class="tier-next">до 1000</span>
+        </div>
+      </div>
+
       <div class="canvas-frame">
         <canvas id="gameCanvas" width="1100" height="400" tabindex="0" aria-label="Игра Dino Runner"></canvas>
       </div>
@@ -95,7 +122,7 @@
     <footer class="controls-bar" aria-label="Подсказки по управлению">
       <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — прыжок (удерживай выше)</div>
       <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присесть / быстрое падение</div>
-      <div class="hint"><kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — экран · <kbd>H</kbd> — хитбоксы</div>
+      <div class="hint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> — герой · <kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — экран</div>
     </footer>
   </main>
 
@@ -113,18 +140,28 @@
         </div>
       </div>
 
-      <div class="modal-summary">
+      <div id="worldRecordSpotlight" class="world-spotlight hidden">
+        <div class="spotlight-top">
+          <span class="spotlight-kicker">👑 МИРОВОЙ РЕКОРД</span>
+          <span id="spotlightDate" class="spotlight-date">—</span>
+        </div>
+        <div class="spotlight-main">
+          <strong id="spotlightScore" class="spotlight-score">00000</strong>
+          <div class="spotlight-details">
+            <span id="spotlightPlayer" class="spotlight-player">—</span>
+            <span id="spotlightMeta" class="spotlight-meta">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-summary modal-summary-two">
         <div class="summary-box">
           <span class="summary-label">Текущий / последний</span>
           <strong id="modalCurrentScore" class="summary-value">00000</strong>
         </div>
         <div class="summary-box">
-          <span class="summary-label">Твой лучший</span>
+          <span class="summary-label">Твой личный лучший</span>
           <strong id="modalLocalBest" class="summary-value">00000</strong>
-        </div>
-        <div class="summary-box summary-box-world">
-          <span class="summary-label">Мировой рекорд</span>
-          <strong id="modalWorldBest" class="summary-value">—</strong>
         </div>
       </div>
 
@@ -134,6 +171,7 @@
     </div>
   </div>
 
+  <script src="js/progression.js"></script>
   <script src="js/art.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/leaderboard.js"></script>

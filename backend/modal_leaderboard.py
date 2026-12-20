@@ -12,6 +12,7 @@ APP_NAME = "dino-runner-leaderboard"
 DICT_NAME = "dino-runner-scores-v1"
 BOARD_KEY = "board"
 MAX_STORED_PLAYERS = 100
+VALID_CHARACTERS = {"dino", "lara", "geralt"}
 
 app = modal.App(APP_NAME)
 
@@ -26,6 +27,22 @@ def _sanitize_name(raw: str) -> str:
     cleaned = re.sub(r"[\x00-\x1f\x7f<>\"'`]+", "", (raw or "").strip())
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned[:16] if cleaned else "Аноним"
+
+
+def _sanitize_character(raw: str | None) -> str:
+    val = (raw or "dino").strip().lower()
+    return val if val in VALID_CHARACTERS else "dino"
+
+
+def _level_for_score(score: int) -> int:
+    return max(1, (max(0, int(score)) // 1000) + 1)
+
+
+def _is_score_plausible(score: int, duration_sec: float) -> bool:
+    # Even at absolute max speed (1360 px/s -> ~2.9x -> ~35 pts/sec),
+    # 44 pts/sec + 65 buffer gives generous headroom for legit 5000+ runs.
+    max_plausible = int(duration_sec * 44) + 65
+    return score <= max_plausible
 
 
 def _load_board() -> dict:
@@ -47,16 +64,28 @@ def _sorted_entries(players: dict) -> list[dict]:
 
 def _build_response(board: dict, limit: int = 10) -> dict:
     ranked = _sorted_entries(board["players"])
-    top = [
-        {
-            "rank": idx + 1,
-            "name": entry["name"],
-            "score": int(entry["score"]),
-            "maxSpeed": round(float(entry.get("maxSpeed", 1.0)), 1),
-            "createdAt": entry.get("createdAt", ""),
-        }
-        for idx, entry in enumerate(ranked[:limit])
-    ]
+    top = []
+    for idx, entry in enumerate(ranked[:limit]):
+        score_int = int(entry["score"])
+        raw_duration = entry.get("durationSec")
+        duration_val = (
+            round(float(raw_duration), 1)
+            if isinstance(raw_duration, (int, float)) and raw_duration > 0
+            else None
+        )
+        top.append(
+            {
+                "rank": idx + 1,
+                "name": entry["name"],
+                "score": score_int,
+                "level": int(entry.get("level") or _level_for_score(score_int)),
+                "maxSpeed": round(float(entry.get("maxSpeed", 1.0)), 1),
+                "durationSec": duration_val,
+                "character": _sanitize_character(entry.get("character")),
+                "createdAt": entry.get("createdAt", ""),
+            }
+        )
+
     return {
         "best": top[0] if top else None,
         "top": top,
@@ -78,7 +107,7 @@ def api():
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel, Field
 
-    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.0.0")
+    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.2.0")
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -92,11 +121,12 @@ def api():
         name: str = Field(default="Аноним", max_length=32)
         score: int = Field(..., ge=1, le=99999)
         durationSec: float = Field(..., ge=0.4, le=86400)
-        maxSpeed: float = Field(default=1.0, ge=1.0, le=3.0)
+        maxSpeed: float = Field(default=1.0, ge=1.0, le=4.0)
+        character: str = Field(default="dino", max_length=16)
 
     @web_app.get("/health")
     def health():
-        return {"ok": True, "service": APP_NAME}
+        return {"ok": True, "service": APP_NAME, "version": "1.2.0"}
 
     @web_app.get("/leaderboard")
     def get_leaderboard(limit: int = Query(default=10, ge=1, le=50)):
@@ -105,15 +135,15 @@ def api():
 
     @web_app.post("/scores")
     def submit_score(payload: ScoreSubmission):
-        # Basic anti-cheat sanity check: max theoretical score rate is ~27 pts/sec
-        max_plausible = int(payload.durationSec * 36) + 45
-        if payload.score > max_plausible:
+        if not _is_score_plausible(payload.score, payload.durationSec):
             raise HTTPException(
                 status_code=400,
                 detail="Score is inconsistent with run duration",
             )
 
         name = _sanitize_name(payload.name)
+        character = _sanitize_character(payload.character)
+        level = _level_for_score(payload.score)
         player_key = name.casefold()
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -130,17 +160,18 @@ def api():
             players[player_key] = {
                 "name": name,
                 "score": int(payload.score),
+                "level": level,
                 "maxSpeed": round(float(payload.maxSpeed), 1),
+                "durationSec": round(float(payload.durationSec), 1),
+                "character": character,
                 "createdAt": now_iso,
             }
 
-        # Keep storage compact: retain top MAX_STORED_PLAYERS by score
         ranked = _sorted_entries(players)[:MAX_STORED_PLAYERS]
         board["players"] = {entry["name"].casefold(): entry for entry in ranked}
         board["totalRuns"] = int(board["totalRuns"]) + 1
         store[BOARD_KEY] = board
 
-        # Find player's current rank
         rank = None
         for idx, entry in enumerate(ranked):
             if entry["name"].casefold() == player_key:
@@ -152,6 +183,8 @@ def api():
             {
                 "accepted": True,
                 "playerName": name,
+                "character": character,
+                "level": level,
                 "submittedScore": int(payload.score),
                 "isNewPersonalBest": is_new_personal_best,
                 "isNewWorldRecord": payload.score > prev_world_best,

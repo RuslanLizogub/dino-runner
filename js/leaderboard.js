@@ -81,7 +81,7 @@ window.DinoLeaderboard = (() => {
     }
   }
 
-  async function submitScore({ name, score, durationSec, maxSpeed }) {
+  async function submitScore({ name, score, durationSec, maxSpeed, character = 'dino' }) {
     const trimmed = (name || '').trim().slice(0, 16) || 'Аноним';
     saveName(trimmed);
 
@@ -96,6 +96,7 @@ window.DinoLeaderboard = (() => {
         score: Math.floor(score),
         durationSec: Math.max(0.5, Number(durationSec) || 1),
         maxSpeed: Number(maxSpeed) || 1.0,
+        character: character || 'dino',
       }),
     });
 

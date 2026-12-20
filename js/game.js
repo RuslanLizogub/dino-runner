@@ -2,6 +2,7 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
   const stageCard = document.getElementById('stageCard');
+  const brandLogo = document.getElementById('brandLogo');
   const soundToggle = document.getElementById('soundToggle');
   const soundIcon = document.getElementById('soundIcon');
   const pauseToggle = document.getElementById('pauseToggle');
@@ -15,10 +16,14 @@
   const biomeLabelEl = document.getElementById('biomeLabel');
   const speedLabelEl = document.getElementById('speedLabel');
   const hiScoreLabelEl = document.getElementById('hiScoreLabel');
+  const tierBadgeEl = document.getElementById('tierBadge');
+  const tierProgressFillEl = document.getElementById('tierProgressFill');
+  const tierNextLabelEl = document.getElementById('tierNextLabel');
+  const heroButtons = Array.from(document.querySelectorAll('.hero-btn'));
   const jumpBtn = document.getElementById('jumpBtn');
   const duckBtn = document.getElementById('duckBtn');
 
-  // Post-run score submit bar & leaderboard modal
+  // Post-run submit bar & leaderboard modal
   const submitBar = document.getElementById('submitBar');
   const submitHeadline = document.getElementById('submitHeadline');
   const submitSubtext = document.getElementById('submitSubtext');
@@ -29,11 +34,16 @@
   const modalMeta = document.getElementById('modalMeta');
   const modalCurrentScore = document.getElementById('modalCurrentScore');
   const modalLocalBest = document.getElementById('modalLocalBest');
-  const modalWorldBest = document.getElementById('modalWorldBest');
+  const worldRecordSpotlight = document.getElementById('worldRecordSpotlight');
+  const spotlightDate = document.getElementById('spotlightDate');
+  const spotlightScore = document.getElementById('spotlightScore');
+  const spotlightPlayer = document.getElementById('spotlightPlayer');
+  const spotlightMeta = document.getElementById('spotlightMeta');
   const leaderboardBody = document.getElementById('leaderboardBody');
   const refreshBoardBtn = document.getElementById('refreshBoardBtn');
   const closeBoardBtn = document.getElementById('closeBoardBtn');
 
+  const Progression = window.DinoProgression;
   const Art = window.DinoArt;
   const Audio = window.DinoAudio;
   const Leaderboard = window.DinoLeaderboard;
@@ -44,22 +54,27 @@
   const GROUND_Y = 330;
   const DINO_X = 96;
 
-  // Physics constants
-  const GRAVITY = 2750;
-  const FAST_FALL_GRAVITY = 6800;
-  const JUMP_VELOCITY = -930;
-  const SHORT_HOP_CUTOFF = -380;
+  // Base physics constants (scaled smoothly with difficulty gravityScale to keep constant 157px jump height!)
+  const BASE_GRAVITY = 2750;
+  const BASE_FAST_FALL_GRAVITY = 6800;
+  const BASE_JUMP_VELOCITY = -930;
+  const BASE_SHORT_HOP_CUTOFF = -380;
 
-  // Progression constants
-  const INITIAL_SPEED = 470;
-  const MAX_SPEED = 1040;
-  const SPEED_ACCEL = 13.5;
+  const INITIAL_SPEED = Progression.INITIAL_SPEED;
   const SCORE_RATE = 12;
   const BIRD_UNLOCK_SCORE = 120;
-  const BIOME_CYCLE_SCORE = 350;
+  const BIOME_CYCLE_SCORE = 450;
   const HIGH_SCORE_KEY = 'dino_runner_high_score_v1';
+  const CHARACTER_KEY = 'dino_runner_character_v1';
 
   const FLOWER_COLORS = ['#fb7185', '#f472b6', '#fbbf24', '#fb923c', null];
+  const LEVEL_HINTS = {
+    2: 'Перекати-поле, тройные кактусы и комбо!',
+    3: 'Штормовые птеродактили и песчаная буря!',
+    4: 'Парные атаки птиц и хищный ритм!',
+    5: 'Огненный темп и плотные цепочки препятствий!',
+    6: 'Бесконечное ускорение каждые +1000 очков!',
+  };
 
   function setupCanvasResolution() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -85,6 +100,23 @@
     }
   }
 
+  function loadCharacter() {
+    try {
+      const saved = localStorage.getItem(CHARACTER_KEY);
+      return Progression.getCharacterById(saved).id;
+    } catch {
+      return 'dino';
+    }
+  }
+
+  function saveCharacter(id) {
+    try {
+      localStorage.setItem(CHARACTER_KEY, id);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   function formatScore(num) {
     return String(Math.min(99999, Math.floor(num))).padStart(5, '0');
   }
@@ -97,11 +129,24 @@
       .replace(/"/g, '&quot;');
   }
 
-  function formatShortDate(iso) {
+  function formatDateTime(iso) {
     if (!iso) return '—';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '—';
-    return d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });
+    return d.toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function formatDuration(sec) {
+    if (!Number.isFinite(sec) || sec <= 0) return null;
+    const total = Math.round(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m > 0 ? `${m}м ${String(s).padStart(2, '0')}с` : `${s}с`;
   }
 
   const keys = {
@@ -118,7 +163,11 @@
 
   const state = {
     mode: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
+    character: loadCharacter(),
     speed: INITIAL_SPEED,
+    gravityScale: 1.0,
+    currentLevel: 1,
+    levelBanner: null, // { level, name, hint, color, timer, maxTimer }
     score: 0,
     highScore: loadHighScore(),
     runDurationSec: 0,
@@ -197,6 +246,32 @@
     }
   }
 
+  function updateHeroPickerUI() {
+    const hero = Progression.getCharacterById(state.character);
+    brandLogo.textContent = hero.icon;
+    const locked = state.mode === 'playing';
+
+    for (const btn of heroButtons) {
+      const active = btn.dataset.character === state.character;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+      btn.disabled = locked;
+    }
+  }
+
+  function selectCharacter(id) {
+    if (state.mode === 'playing') return;
+    const hero = Progression.getCharacterById(id);
+    if (state.character === hero.id) return;
+    state.character = hero.id;
+    saveCharacter(hero.id);
+    updateHeroPickerUI();
+    // Little visual pop when switching hero!
+    state.dino.scaleX = 1.12;
+    state.dino.scaleY = 0.9;
+    spawnDust(state.dino.x + 30, GROUND_Y, 6, [hero.accent, '#fde047', '#ffffff']);
+  }
+
   function syncOuterTheme(themeName) {
     const next = themeName === 'Ночь' ? 'night' : themeName === 'Закат' ? 'sunset' : 'day';
     if (next === activeBodyTheme) return;
@@ -205,28 +280,47 @@
     document.body.classList.toggle('theme-night', next === 'night');
   }
 
-  function updateHUD(theme) {
+  function updateHUD(theme, diff) {
     biomeIconEl.textContent = theme.icon;
     biomeLabelEl.textContent = theme.name;
     const mult = (state.speed / INITIAL_SPEED).toFixed(1);
     speedLabelEl.textContent = `${mult}x`;
     hiScoreLabelEl.textContent = formatScore(state.highScore);
+
+    tierBadgeEl.textContent = `🔥 ${diff.shortName} · ${diff.name}`;
+    tierProgressFillEl.style.width = `${Math.round(diff.progressInTier * 100)}%`;
+    tierProgressFillEl.style.backgroundColor = diff.badgeColor;
+    tierNextLabelEl.textContent = `до ${diff.nextThreshold}`;
+
     syncOuterTheme(theme.name);
   }
 
   function renderLeaderboardUI(data) {
     if (data.best) {
-      worldBestLabel.textContent = `${formatScore(data.best.score)} · ${data.best.name}`;
-      modalWorldBest.textContent = `${formatScore(data.best.score)} (${data.best.name})`;
-    } else if (!data.loaded) {
-      worldBestLabel.textContent = '...';
-      modalWorldBest.textContent = '...';
-    } else if (data.error) {
-      worldBestLabel.textContent = 'офлайн';
-      modalWorldBest.textContent = 'офлайн';
+      const bestHero = Progression.getCharacterById(data.best.character);
+      const bestLevel = data.best.level || Math.floor(data.best.score / 1000) + 1;
+      const bestWhen = formatDateTime(data.best.createdAt);
+      const bestDur = formatDuration(data.best.durationSec);
+
+      worldBestLabel.textContent = `${bestHero.icon} ${formatScore(data.best.score)} · ${data.best.name}`;
+      worldBestPill.title = `Мировой рекорд: ${formatScore(data.best.score)} · ${data.best.name} (${bestHero.icon} ${bestHero.name}) · ${bestWhen}`;
+
+      worldRecordSpotlight.classList.remove('hidden');
+      spotlightScore.textContent = formatScore(data.best.score);
+      spotlightDate.textContent = `Когда: ${bestWhen}`;
+      spotlightPlayer.textContent = `${data.best.name} · ${bestHero.icon} ${bestHero.name}`;
+      const metaParts = [`Ур. ${bestLevel}`, `макс. ${Number(data.best.maxSpeed || 1).toFixed(1)}x`];
+      if (bestDur) metaParts.push(`время ${bestDur}`);
+      spotlightMeta.textContent = metaParts.join(' · ');
     } else {
-      worldBestLabel.textContent = 'пусто';
-      modalWorldBest.textContent = 'пока нет';
+      worldRecordSpotlight.classList.add('hidden');
+      if (!data.loaded) {
+        worldBestLabel.textContent = '...';
+      } else if (data.error) {
+        worldBestLabel.textContent = 'офлайн';
+      } else {
+        worldBestLabel.textContent = 'пусто';
+      }
     }
 
     modalCurrentScore.textContent = formatScore(state.score);
@@ -257,14 +351,18 @@
     const rows = data.top
       .map((entry, i) => {
         const rankLabel = medals[i] || `#${entry.rank}`;
+        const hero = Progression.getCharacterById(entry.character);
+        const entryLevel = entry.level || Math.floor(entry.score / 1000) + 1;
         const isMe = myName && entry.name.toLowerCase() === myName;
+        const dur = formatDuration(entry.durationSec);
+        const speedTitle = dur ? `Макс. скорость ${Number(entry.maxSpeed || 1).toFixed(1)}x · длительность ${dur}` : `Макс. скорость ${Number(entry.maxSpeed || 1).toFixed(1)}x`;
         return `
           <tr class="${isMe ? 'is-me' : ''}">
             <td class="rank-cell">${rankLabel}</td>
             <td>${escapeHtml(entry.name)}${isMe ? ' <span style="opacity:0.65">(ты)</span>' : ''}</td>
-            <td class="num score-cell">${formatScore(entry.score)}</td>
-            <td class="num">${Number(entry.maxSpeed || 1).toFixed(1)}x</td>
-            <td class="num date-cell">${formatShortDate(entry.createdAt)}</td>
+            <td><span class="hero-tag">${hero.icon} ${hero.name}</span></td>
+            <td class="num score-cell" title="${speedTitle}">${formatScore(entry.score)}<span class="level-sub">Ур.${entryLevel}</span></td>
+            <td class="num date-cell">${formatDateTime(entry.createdAt)}</td>
           </tr>
         `;
       })
@@ -276,9 +374,9 @@
           <tr>
             <th>#</th>
             <th>Игрок</th>
-            <th class="num">Счёт</th>
-            <th class="num">Скорость</th>
-            <th class="num">Дата</th>
+            <th>Герой</th>
+            <th class="num">Сколько</th>
+            <th class="num">Когда</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -290,6 +388,7 @@
     if (state.mode === 'playing') {
       state.mode = 'paused';
       updatePauseUI();
+      updateHeroPickerUI();
     }
     modalOpen = true;
     leaderboardModal.classList.remove('hidden');
@@ -316,14 +415,15 @@
 
     const cached = Leaderboard.getCached();
     const worldBest = cached.best ? cached.best.score : 0;
+    const hero = Progression.getCharacterById(state.character);
 
     if (scoreInt > worldBest && cached.loaded && !cached.error) {
-      submitHeadline.textContent = `🎉 Новый мировой рекорд: ${formatScore(scoreInt)}!`;
+      submitHeadline.textContent = `🎉 Новый мировой рекорд (${hero.icon} ${hero.name}): ${formatScore(scoreInt)}!`;
       submitSubtext.textContent = worldBest > 0
         ? `Ты побил предыдущий рекорд (${formatScore(worldBest)} · ${cached.best.name})`
         : 'Стань первым чемпионом в глобальной таблице!';
     } else {
-      submitHeadline.textContent = `Забег завершён: ${formatScore(scoreInt)} очков`;
+      submitHeadline.textContent = `Забег (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Ур. ${state.currentLevel}`;
       submitSubtext.textContent = worldBest > 0
         ? `Мировой рекорд сейчас: ${formatScore(worldBest)} (${cached.best.name})`
         : 'Отправь результат в общую таблицу рекордов';
@@ -345,6 +445,9 @@
   function resetGame(startImmediately = true) {
     state.mode = startImmediately ? 'playing' : 'idle';
     state.speed = INITIAL_SPEED;
+    state.gravityScale = 1.0;
+    state.currentLevel = 1;
+    state.levelBanner = null;
     state.score = 0;
     state.runDurationSec = 0;
     state.maxSpeedMult = 1.0;
@@ -371,6 +474,7 @@
     state.nextObstacleDist = 420;
     hideSubmitBar();
     updatePauseUI();
+    updateHeroPickerUI();
   }
 
   function spawnDust(x, y, count = 6, colors = ['#f59e0b', '#fcd34d', '#d97706']) {
@@ -389,19 +493,19 @@
     }
   }
 
-  function spawnCelebrationBurst(x, y) {
+  function spawnCelebrationBurst(x, y, count = 18) {
     const palette = ['#fde047', '#34d399', '#fb7185', '#38bdf8', '#a78bfa'];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const spd = 70 + Math.random() * 170;
+      const spd = 80 + Math.random() * 190;
       state.particles.push({
         x,
         y,
         vx: Math.cos(angle) * spd,
-        vy: Math.sin(angle) * spd - 60,
+        vy: Math.sin(angle) * spd - 65,
         life: 0.55 + Math.random() * 0.35,
         maxLife: 0.9,
-        r: 3 + Math.random() * 3,
+        r: 3 + Math.random() * 3.2,
         color: palette[i % palette.length],
         gravity: 340,
       });
@@ -414,8 +518,8 @@
       x,
       y,
       vy: -55,
-      life: 1.0,
-      maxLife: 1.0,
+      life: 1.05,
+      maxLife: 1.05,
       color,
     });
   }
@@ -450,61 +554,45 @@
 
   function performJump() {
     const d = state.dino;
-    d.vy = JUMP_VELOCITY;
+    const sqrtScale = Math.sqrt(state.gravityScale);
+    d.vy = BASE_JUMP_VELOCITY * sqrtScale;
     d.onGround = false;
     d.ducking = false;
     d.jumpBufferTimer = 0;
     d.scaleX = 0.86;
     d.scaleY = 1.16;
-    spawnDust(d.x + 28, GROUND_Y, 8);
+
+    const dustPalette =
+      state.character === 'geralt'
+        ? ['#fbbf24', '#94a3b8', '#e2e8f0']
+        : state.character === 'lara'
+        ? ['#38bdf8', '#fcd34d', '#f59e0b']
+        : ['#f59e0b', '#fcd34d', '#d97706'];
+    spawnDust(d.x + 28, GROUND_Y, 8, dustPalette);
     Audio.playJump();
   }
 
   function releaseJump() {
-    if (state.mode === 'playing' && !state.dino.onGround && state.dino.vy < SHORT_HOP_CUTOFF) {
-      state.dino.vy = SHORT_HOP_CUTOFF;
+    const cutoff = BASE_SHORT_HOP_CUTOFF * Math.sqrt(state.gravityScale);
+    if (state.mode === 'playing' && !state.dino.onGround && state.dino.vy < cutoff) {
+      state.dino.vy = cutoff;
     }
   }
 
-  function spawnObstacle() {
-    const canSpawnBird = state.score >= BIRD_UNLOCK_SCORE;
-    const birdChance = state.score >= 450 ? 0.36 : 0.28;
-    const isBird = canSpawnBird && Math.random() < birdChance;
-
-    if (isBird) {
-      const lanes = [
-        { y: GROUND_Y - 46, label: 'low' },
-        { y: GROUND_Y - 76, label: 'mid' },
-        { y: GROUND_Y - 126, label: 'high' },
-      ];
-      const roll = Math.random();
-      const lane = roll < 0.5 ? lanes[1] : roll < 0.84 ? lanes[0] : lanes[2];
-
-      state.obstacles.push({
-        type: 'bird',
-        x: WIDTH + 50,
-        y: lane.y,
-        width: 66,
-        height: 38,
-        wingPhase: Math.random() * Math.PI * 2,
-        speedOffset: (Math.random() - 0.3) * 65,
-      });
-
-      const minGap = Math.max(360, state.speed * 0.68);
-      state.nextObstacleDist = minGap + Math.random() * 280;
-      return;
-    }
-
-    const maxCount = state.score > 260 ? 3 : state.score > 70 ? 2 : 1;
+  function createCactusObstacle(x, diff) {
+    const maxCount =
+      state.score < 70 ? 1 : Math.min(diff.maxCactusCount, state.score < 260 ? 2 : 3);
     const count = 1 + Math.floor(Math.random() * maxCount);
     const parts = [];
     let totalWidth = 0;
     let maxHeight = 0;
+    const armored = diff.level >= 4;
 
     for (let i = 0; i < count; i++) {
-      const large = state.score > 50 && Math.random() < 0.52;
+      const largeChance = diff.level >= 3 ? 0.65 : state.score > 50 ? 0.5 : 0;
+      const large = Math.random() < largeChance;
       const w = large ? 36 + Math.floor(Math.random() * 6) : 28 + Math.floor(Math.random() * 5);
-      const h = large ? 64 + Math.floor(Math.random() * 12) : 46 + Math.floor(Math.random() * 10);
+      const h = large ? 64 + Math.floor(Math.random() * 14) : 46 + Math.floor(Math.random() * 10);
       const flower = FLOWER_COLORS[Math.floor(Math.random() * FLOWER_COLORS.length)];
 
       parts.push({
@@ -521,18 +609,158 @@
     }
 
     totalWidth += 4;
-
-    state.obstacles.push({
+    return {
       type: 'cactus',
-      x: WIDTH + 50,
+      x,
       y: GROUND_Y - maxHeight,
       width: totalWidth,
       height: maxHeight,
+      armored,
       parts,
-    });
+    };
+  }
 
-    const minGap = Math.max(330, state.speed * 0.62) + totalWidth;
-    state.nextObstacleDist = minGap + Math.random() * 290;
+  function createBirdObstacle(x, laneKind, diff, forceSwoop = null) {
+    const laneY =
+      laneKind === 'low'
+        ? GROUND_Y - 46
+        : laneKind === 'high'
+        ? GROUND_Y - 126
+        : GROUND_Y - 76;
+
+    const swooping =
+      forceSwoop !== null
+        ? forceSwoop
+        : laneKind === 'mid' && Math.random() < diff.swoopBirdChance;
+
+    // Gentle readable swoop oscillation (keeps duck clearance safe while feeling alive!)
+    const swoopAmp = swooping ? (laneKind === 'mid' ? 11 : 16) : 0;
+
+    return {
+      type: 'bird',
+      x,
+      baseY: laneY,
+      y: laneY,
+      width: 66,
+      height: 38,
+      wingPhase: Math.random() * Math.PI * 2,
+      swooping,
+      swoopAmp,
+      swoopPhase: Math.random() * Math.PI * 2,
+      speedOffset: (swooping ? 55 : 25) + Math.random() * (35 + diff.level * 10),
+    };
+  }
+
+  function createTumbleweedObstacle(x, diff) {
+    const size = 40 + Math.floor(Math.random() * 8);
+    return {
+      type: 'tumbleweed',
+      x,
+      y: GROUND_Y - size,
+      width: size,
+      height: size,
+      rotation: 0,
+      bouncePhase: Math.random() * Math.PI * 2,
+      speedOffset: 95 + diff.level * 22,
+    };
+  }
+
+  function spawnObstacle(diff) {
+    const startX = WIDTH + 60;
+    const canSpawnBird = state.score >= BIRD_UNLOCK_SCORE;
+
+    // Level 3+: Twin Pterodactyl Formation (duck under mid-bird -> jump low-bird!)
+    if (canSpawnBird && diff.twinBirdChance > 0 && Math.random() < diff.twinBirdChance * 0.45) {
+      const bird1 = createBirdObstacle(startX, 'mid', diff, false);
+      const offset = Progression.computeComboOffset(
+        state.speed,
+        state.gravityScale,
+        bird1.width,
+        'duck-then-jump'
+      );
+      const bird2 = createBirdObstacle(startX + offset, 'low', diff, false);
+      // Sync horizontal speed so the staggered formation holds cleanly
+      bird2.speedOffset = bird1.speedOffset;
+
+      state.obstacles.push(bird1, bird2);
+      const gap = Progression.computeFairGap(
+        state.speed,
+        state.gravityScale,
+        offset + bird2.width,
+        diff.gapMultiplier
+      );
+      state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
+      return;
+    }
+
+    // Level 2+: Combo Pair (jump cactus/tumbleweed -> land -> duck mid-bird!)
+    if (canSpawnBird && diff.comboChance > 0 && Math.random() < diff.comboChance * 0.5) {
+      const first =
+        diff.tumbleweedChance > 0 && Math.random() < 0.35
+          ? createTumbleweedObstacle(startX, diff)
+          : createCactusObstacle(startX, diff);
+      if (first.type === 'tumbleweed') first.speedOffset = 40; // keep combo rhythm clean
+
+      const offset = Progression.computeComboOffset(
+        state.speed,
+        state.gravityScale,
+        first.width,
+        'jump-then-duck'
+      );
+      const bird = createBirdObstacle(startX + offset, 'mid', diff, false);
+      bird.speedOffset = 20;
+
+      state.obstacles.push(first, bird);
+      const gap = Progression.computeFairGap(
+        state.speed,
+        state.gravityScale,
+        offset + bird.width,
+        diff.gapMultiplier
+      );
+      state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
+      return;
+    }
+
+    // Level 2+: Fast Rolling Tumbleweed!
+    if (diff.tumbleweedChance > 0 && Math.random() < diff.tumbleweedChance) {
+      const tw = createTumbleweedObstacle(startX, diff);
+      state.obstacles.push(tw);
+      const gap = Progression.computeFairGap(
+        state.speed + tw.speedOffset * 0.5,
+        state.gravityScale,
+        tw.width,
+        diff.gapMultiplier
+      );
+      state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
+      return;
+    }
+
+    // Single Pterodactyl (standard or swooping!)
+    if (canSpawnBird && Math.random() < diff.birdChance) {
+      const roll = Math.random();
+      const lane = roll < 0.52 ? 'mid' : roll < 0.86 ? 'low' : 'high';
+      const bird = createBirdObstacle(startX, lane, diff);
+      state.obstacles.push(bird);
+      const gap = Progression.computeFairGap(
+        state.speed,
+        state.gravityScale,
+        bird.width,
+        diff.gapMultiplier
+      );
+      state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
+      return;
+    }
+
+    // Standard / Armored Cactus cluster
+    const cactus = createCactusObstacle(startX, diff);
+    state.obstacles.push(cactus);
+    const gap = Progression.computeFairGap(
+      state.speed,
+      state.gravityScale,
+      cactus.width,
+      diff.gapMultiplier
+    );
+    state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
   }
 
   function getDinoHitbox() {
@@ -562,6 +790,15 @@
         h: 20,
       };
     }
+    if (obs.type === 'tumbleweed') {
+      const bounce = Math.abs(Math.sin(obs.bouncePhase || 0)) * 10;
+      return {
+        x: obs.x + 7,
+        y: GROUND_Y - obs.height - bounce + 7,
+        w: obs.width - 14,
+        h: obs.height - 14,
+      };
+    }
     return {
       x: obs.x + 8,
       y: obs.y + 8,
@@ -582,6 +819,11 @@
   function update(dt) {
     elapsed += dt;
 
+    // Always smoothly relax character squash/stretch (even on idle hero switch!)
+    const d = state.dino;
+    d.scaleX += (1 - d.scaleX) * Math.min(1, dt * 14);
+    d.scaleY += (1 - d.scaleY) * Math.min(1, dt * 14);
+
     const driftSpeed = state.mode === 'playing' ? state.speed : 55;
     for (const c of state.scenery.clouds) {
       c.x -= driftSpeed * c.speedFactor * dt;
@@ -600,6 +842,7 @@
         state.dino.isBlinking = !state.dino.isBlinking;
         state.blinkTimer = state.dino.isBlinking ? 0.14 : 2.1 + Math.random() * 2.4;
       }
+      updateParticlesAndPopups(dt);
       return;
     }
 
@@ -614,20 +857,43 @@
       return;
     }
 
-    // Playing state
+    // Playing state: compute dynamic difficulty from current score!
+    const diff = Progression.getDifficultyForScore(state.score);
+    state.speed = diff.speed;
+    state.gravityScale = diff.gravityScale;
     state.runDurationSec += dt;
-    state.speed = Math.min(MAX_SPEED, state.speed + SPEED_ACCEL * dt);
     state.maxSpeedMult = Math.max(state.maxSpeedMult, state.speed / INITIAL_SPEED);
 
     const prevScoreInt = Math.floor(state.score);
     state.score += SCORE_RATE * (state.speed / INITIAL_SPEED) * dt;
     const scoreInt = Math.floor(state.score);
 
+    // Check 1000-point Difficulty Level Up!
+    const nextDiff = Progression.getDifficultyForScore(state.score);
+    if (nextDiff.level > state.currentLevel) {
+      state.currentLevel = nextDiff.level;
+      state.levelBanner = {
+        level: nextDiff.level,
+        name: nextDiff.name,
+        hint: LEVEL_HINTS[Math.min(6, nextDiff.level)],
+        color: nextDiff.badgeColor,
+        timer: 2.6,
+        maxTimer: 2.6,
+      };
+      spawnCelebrationBurst(d.x + 36, d.y + 10, 26);
+      Audio.playLevelUp();
+    }
+
+    if (state.levelBanner) {
+      state.levelBanner.timer -= dt;
+      if (state.levelBanner.timer <= 0) state.levelBanner = null;
+    }
+
     if (scoreInt > state.highScore) {
       if (!state.newRecordBroken && state.highScore > 20) {
         state.newRecordBroken = true;
-        addFloatingPopup('НОВЫЙ РЕКОРД!', state.dino.x + 80, state.dino.y - 26, '#fde047');
-        spawnCelebrationBurst(state.dino.x + 36, state.dino.y + 16);
+        addFloatingPopup('НОВЫЙ РЕКОРД!', d.x + 80, d.y - 26, '#fde047');
+        spawnCelebrationBurst(d.x + 36, d.y + 16);
       }
       state.highScore = scoreInt;
     }
@@ -637,9 +903,12 @@
       state.lastMilestone = milestone;
       state.milestoneScoreShown = milestone;
       state.milestoneFlashTimer = 1.25;
-      addFloatingPopup(`+${milestone}!`, state.dino.x + 48, state.dino.y - 18, '#fef08a');
-      spawnCelebrationBurst(state.dino.x + 36, state.dino.y + 10);
-      Audio.playMilestone();
+      // Avoid double chime on exact 1000s (Level Up plays bigger fanfare)
+      if (milestone % 1000 !== 0) {
+        addFloatingPopup(`+${milestone}!`, d.x + 48, d.y - 18, '#fef08a');
+        spawnCelebrationBurst(d.x + 36, d.y + 10);
+        Audio.playMilestone();
+      }
     }
 
     if (state.milestoneFlashTimer > 0) {
@@ -668,9 +937,6 @@
       if (st.alpha <= 0) state.scenery.shootingStar = null;
     }
 
-    const d = state.dino;
-    d.scaleX += (1 - d.scaleX) * Math.min(1, dt * 14);
-    d.scaleY += (1 - d.scaleY) * Math.min(1, dt * 14);
     d.ducking = keys.duckHeld && d.onGround;
 
     if (d.jumpBufferTimer > 0) {
@@ -678,7 +944,7 @@
     }
 
     if (!d.onGround) {
-      const gravity = keys.duckHeld ? FAST_FALL_GRAVITY : GRAVITY;
+      const gravity = (keys.duckHeld ? BASE_FAST_FALL_GRAVITY : BASE_GRAVITY) * state.gravityScale;
       d.vy += gravity * dt;
       d.y += d.vy * dt;
 
@@ -699,8 +965,8 @@
         }
       }
     } else {
-      d.runCycle += dt * (11 + (state.speed - INITIAL_SPEED) * 0.015);
-      if (Math.random() < (d.ducking ? 0.32 : 0.16)) {
+      d.runCycle += dt * (11 + (state.speed - INITIAL_SPEED) * 0.014);
+      if (Math.random() < (d.ducking ? 0.34 : 0.16)) {
         spawnDust(d.x + 14, GROUND_Y, 1);
       }
     }
@@ -715,12 +981,16 @@
       }
     }
 
-    if (state.speed > 620 && Math.random() < 0.35) {
+    // Wind / speed streaks scale with difficulty windIntensity!
+    const windChance = state.speed > 600 ? 0.2 + nextDiff.windIntensity * 0.55 : 0;
+    if (windChance > 0 && Math.random() < windChance) {
+      const sandy = nextDiff.windIntensity > 0.35 && Math.random() < 0.45;
       state.speedLines.push({
         x: WIDTH + 30,
-        y: 40 + Math.random() * (GROUND_Y - 70),
-        len: 45 + Math.random() * 75,
-        alpha: 0.22 + Math.random() * 0.2,
+        y: 35 + Math.random() * (GROUND_Y - 65),
+        len: 45 + Math.random() * (75 + nextDiff.level * 12),
+        alpha: 0.18 + Math.random() * (0.18 + nextDiff.windIntensity * 0.18),
+        color: sandy ? '253, 224, 71' : '255, 255, 255',
       });
     }
     for (let i = state.speedLines.length - 1; i >= 0; i--) {
@@ -731,7 +1001,7 @@
 
     state.nextObstacleDist -= state.speed * dt;
     if (state.nextObstacleDist <= 0) {
-      spawnObstacle();
+      spawnObstacle(nextDiff);
     }
 
     const dinoBox = getDinoHitbox();
@@ -742,7 +1012,14 @@
       obs.x -= moveSpeed * dt;
 
       if (obs.type === 'bird') {
-        obs.wingPhase += dt * 11.5;
+        obs.wingPhase += dt * (11.5 + nextDiff.level * 0.6);
+        if (obs.swooping && obs.swoopAmp > 0) {
+          obs.swoopPhase += dt * 4.4;
+          obs.y = obs.baseY + Math.sin(obs.swoopPhase) * obs.swoopAmp;
+        }
+      } else if (obs.type === 'tumbleweed') {
+        obs.rotation -= (moveSpeed / (obs.width * 0.5)) * dt;
+        obs.bouncePhase += dt * 7.5;
       }
 
       if (rectsOverlap(dinoBox, getObstacleHitbox(obs))) {
@@ -750,7 +1027,7 @@
         return;
       }
 
-      if (obs.x + obs.width < -80) {
+      if (obs.x + obs.width < -100) {
         state.obstacles.splice(i, 1);
       }
     }
@@ -790,13 +1067,15 @@
     saveHighScore(state.highScore);
     spawnDust(state.dino.x + 30, state.dino.y + 30, 14, ['#fb7185', '#fde047', '#34d399', '#f59e0b']);
     Audio.playGameOver();
+    updateHeroPickerUI();
     showSubmitBar();
   }
 
   function render() {
+    const diff = Progression.getDifficultyForScore(state.score);
     const biomePhase = state.score / BIOME_CYCLE_SCORE;
     const theme = Art.getBlendedTheme(biomePhase);
-    updateHUD(theme);
+    updateHUD(theme, diff);
 
     ctx.save();
     if (state.shakeTimer > 0) {
@@ -804,10 +1083,10 @@
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
-    Art.drawSkyAndBackdrop(ctx, WIDTH, HEIGHT, GROUND_Y, theme, state.scenery);
+    Art.drawSkyAndBackdrop(ctx, WIDTH, HEIGHT, GROUND_Y, theme, state.scenery, diff.windIntensity);
 
     for (const sl of state.speedLines) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${sl.alpha.toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${sl.color || '255, 255, 255'}, ${sl.alpha.toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -819,6 +1098,8 @@
     for (const obs of state.obstacles) {
       if (obs.type === 'bird') {
         Art.drawPterodactyl(ctx, obs, GROUND_Y);
+      } else if (obs.type === 'tumbleweed') {
+        Art.drawTumbleweed(ctx, obs, GROUND_Y);
       } else {
         Art.drawCactusCluster(ctx, obs, GROUND_Y);
       }
@@ -841,7 +1122,8 @@
       ctx.restore();
     }
 
-    Art.drawDino(ctx, state.dino, GROUND_Y, state.mode, elapsed);
+    // Active Hero (Rex / Lara / Geralt)
+    Art.drawCharacter(ctx, state.dino, GROUND_Y, state.mode, elapsed, state.character);
 
     if (showHitboxes) {
       const box = getDinoHitbox();
@@ -863,21 +1145,28 @@
       ctx.restore();
     }
 
-    drawScoreOverlay();
+    drawScoreOverlay(diff);
+
+    // Level-Up celebratory banner on crossing 1000, 2000, 3000...
+    if (state.levelBanner && state.mode === 'playing') {
+      drawLevelUpBanner(state.levelBanner);
+    }
 
     if (state.mode === 'idle') {
+      const hero = Progression.getCharacterById(state.character);
+      const readyWord = hero.id === 'lara' ? 'ГОТОВА' : 'ГОТОВ';
       drawCenterCard(
-        'ГОТОВ К ЗАБЕГУ?',
+        `${hero.icon}  ${hero.name.toUpperCase()} ${readyWord} К ЗАБЕГУ!`,
         'Нажми SPACE или кликни, чтобы начать',
-        'Прыгай через цветущие кактусы и приседай под птеродактилями',
-        '#10b981'
+        'Каждые 1000 очков сложность растёт: перекати-поле, штормовые птицы и комбо!',
+        hero.accent
       );
     } else if (state.mode === 'paused') {
       drawDimBackdrop();
       drawCenterCard(
         'ПАУЗА',
         'Нажми P или Space, чтобы продолжить',
-        null,
+        'Можно сменить героя сверху на паузе',
         '#38bdf8'
       );
     } else if (state.mode === 'gameover') {
@@ -888,13 +1177,13 @@
     ctx.restore();
   }
 
-  function drawScoreOverlay() {
+  function drawScoreOverlay(diff) {
     const hideBlink =
       state.milestoneFlashTimer > 0 && Math.floor(state.milestoneFlashTimer * 8) % 2 === 0;
     const shown = state.milestoneFlashTimer > 0 ? state.milestoneScoreShown : state.score;
     const worldBest = Leaderboard.getCached().best;
 
-    const pillW = worldBest ? 268 : 148;
+    const pillW = worldBest ? 286 : 168;
     const pillH = 44;
     const x = WIDTH - pillW - 20;
     const y = 18;
@@ -912,15 +1201,19 @@
     ctx.textBaseline = 'middle';
 
     if (worldBest) {
-      // Global Best target on left half
       ctx.textAlign = 'left';
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.fillStyle = '#7dd3fc';
       ctx.fillText(`BEST ${formatScore(worldBest.score)}`, x + 14, y + pillH * 0.5 + 1);
 
-      // Divider
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.fillRect(x + 128, y + 10, 1, pillH - 20);
+      ctx.fillRect(x + 126, y + 10, 1, pillH - 20);
+    } else {
+      // Show subtle level tag inside score pill when no world best yet
+      ctx.textAlign = 'left';
+      ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillStyle = diff.badgeColor;
+      ctx.fillText(`УР.${diff.level}`, x + 14, y + pillH * 0.5 + 1);
     }
 
     if (!hideBlink) {
@@ -932,20 +1225,54 @@
     ctx.restore();
   }
 
+  function drawLevelUpBanner(banner) {
+    const progress = 1 - banner.timer / banner.maxTimer;
+    const alpha = progress < 0.12 ? progress / 0.12 : progress > 0.8 ? (1 - progress) / 0.2 : 1;
+    const ySlide = progress < 0.15 ? (1 - progress / 0.15) * -18 : 0;
+
+    const w = 440;
+    const h = 76;
+    const cx = WIDTH * 0.5;
+    const x = cx - w * 0.5;
+    const y = 24 + ySlide;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 18);
+    ctx.fill();
+
+    ctx.strokeStyle = banner.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = banner.color;
+    ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(`🔥 УРОВЕНЬ ${banner.level} — ${banner.name.toUpperCase()}`, cx, y + 14);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(banner.hint, cx, y + 44);
+    ctx.restore();
+  }
+
   function drawDimBackdrop() {
     ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
   }
 
   function drawCenterCard(title, subtitle, hint, accentColor) {
-    const cardW = 470;
+    const cardW = 540;
     const cardH = hint ? 132 : 106;
     const cx = WIDTH * 0.5;
     const x = cx - cardW * 0.5;
     const y = 84;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
     ctx.beginPath();
     ctx.roundRect(x, y, cardW, cardH, 20);
     ctx.fill();
@@ -956,13 +1283,13 @@
 
     ctx.fillStyle = accentColor;
     ctx.beginPath();
-    ctx.roundRect(cx - 42, y + 12, 84, 4, 2);
+    ctx.roundRect(cx - 46, y + 12, 92, 4, 2);
     ctx.fill();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font = '800 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillText(title, cx, y + 28);
 
     ctx.fillStyle = '#e2e8f0';
@@ -971,19 +1298,20 @@
 
     if (hint) {
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(hint, cx, y + 94);
+      ctx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(hint, cx, y + 95);
     }
     ctx.restore();
   }
 
   function drawGameOverCard() {
     const worldBest = Leaderboard.getCached().best;
-    const cardW = 470;
-    const cardH = 178;
+    const hero = Progression.getCharacterById(state.character);
+    const cardW = 490;
+    const cardH = 182;
     const cx = WIDTH * 0.5;
     const x = cx - cardW * 0.5;
-    const y = 66;
+    const y = 64;
 
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
@@ -999,28 +1327,30 @@
     ctx.textBaseline = 'top';
 
     ctx.fillStyle = '#fb7185';
-    ctx.font = '800 27px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 18);
+    ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 16);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 15.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(
-      `СЧЁТ: ${formatScore(state.score)}   ·   ТВОЙ: ${formatScore(state.highScore)}`,
+      `${hero.icon} СЧЁТ: ${formatScore(state.score)}  ·  УР.${state.currentLevel}  ·  ТВОЙ: ${formatScore(state.highScore)}`,
       cx,
-      y + 58
+      y + 56
     );
 
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    const worldLine = worldBest
-      ? `МИРОВОЙ РЕКОРД: ${formatScore(worldBest.score)} (${worldBest.name})`
-      : 'МИРОВОЙ РЕКОРД: сохрани свой результат ниже!';
+    let worldLine = 'МИРОВОЙ РЕКОРД: сохрани свой результат ниже!';
+    if (worldBest) {
+      const bestHero = Progression.getCharacterById(worldBest.character);
+      worldLine = `МИРОВОЙ РЕКОРД: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
+    }
     ctx.fillText(worldLine, cx, y + 84);
 
-    const btnW = 228;
+    const btnW = 232;
     const btnH = 42;
     const bx = cx - btnW * 0.5;
-    const by = y + 114;
+    const by = y + 118;
     const btnGrad = ctx.createLinearGradient(bx, by, bx + btnW, by + btnH);
     btnGrad.addColorStop(0, '#10b981');
     btnGrad.addColorStop(1, '#059669');
@@ -1054,6 +1384,7 @@
       state.mode = 'playing';
     }
     updatePauseUI();
+    updateHeroPickerUI();
   }
 
   function updatePauseUI() {
@@ -1082,6 +1413,14 @@
     return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
   }
 
+  // Hero picker clicks
+  for (const btn of heroButtons) {
+    btn.addEventListener('click', () => {
+      selectCharacter(btn.dataset.character);
+      canvas.focus();
+    });
+  }
+
   // Score submission handler
   submitBar.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1100,6 +1439,7 @@
         score: scoreInt,
         durationSec: Math.max(0.6, state.runDurationSec),
         maxSpeed: Number(state.maxSpeedMult.toFixed(1)),
+        character: state.character,
       });
 
       scoreSubmittedForRun = true;
@@ -1143,6 +1483,22 @@
       if (code === 'Escape') {
         playerNameInput.blur();
       }
+      return;
+    }
+
+    if (code === 'Digit1' && state.mode !== 'playing') {
+      e.preventDefault();
+      selectCharacter('dino');
+      return;
+    }
+    if (code === 'Digit2' && state.mode !== 'playing') {
+      e.preventDefault();
+      selectCharacter('lara');
+      return;
+    }
+    if (code === 'Digit3' && state.mode !== 'playing') {
+      e.preventDefault();
+      selectCharacter('geralt');
       return;
     }
 
@@ -1212,6 +1568,7 @@
     if (document.hidden && state.mode === 'playing') {
       state.mode = 'paused';
       updatePauseUI();
+      updateHeroPickerUI();
     }
   });
 
@@ -1228,7 +1585,6 @@
     }
   });
 
-  // Mobile buttons
   jumpBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     keys.jumpHeld = true;
@@ -1294,6 +1650,7 @@
   initScenery();
   updateSoundUI();
   updatePauseUI();
+  updateHeroPickerUI();
   Leaderboard.subscribe(renderLeaderboardUI);
   Leaderboard.fetchLeaderboard(10);
   requestAnimationFrame(loop);

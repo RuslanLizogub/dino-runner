@@ -18,6 +18,7 @@
   --modal-bg: #ffffff;
   --row-hover: rgba(15, 23, 42, 0.04);
   --row-me: rgba(16, 185, 129, 0.14);
+  --track-bg: rgba(15, 23, 42, 0.1);
   --shadow: 0 22px 50px -14px rgba(15, 23, 42, 0.18);
 }
 
@@ -39,6 +40,7 @@ body.theme-sunset {
   --modal-bg: #1e162e;
   --row-hover: rgba(255, 255, 255, 0.06);
   --row-me: rgba(16, 185, 129, 0.22);
+  --track-bg: rgba(255, 255, 255, 0.15);
   --shadow: 0 24px 60px -14px rgba(15, 10, 30, 0.55);
 }
 
@@ -60,6 +62,7 @@ body.theme-night {
   --modal-bg: #0f172a;
   --row-hover: rgba(255, 255, 255, 0.06);
   --row-me: rgba(16, 185, 129, 0.22);
+  --track-bg: rgba(255, 255, 255, 0.14);
   --shadow: 0 24px 60px -14px rgba(2, 6, 23, 0.7);
 }
 
@@ -86,7 +89,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px 16px;
+  padding: 18px 16px;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -95,7 +98,7 @@ body {
   width: min(96vw, 1180px);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .topbar {
@@ -122,6 +125,7 @@ body {
   justify-content: center;
   font-size: 1.5rem;
   box-shadow: 0 8px 18px -6px rgba(16, 185, 129, 0.55);
+  transition: transform 0.2s ease;
 }
 
 .brand-text {
@@ -245,10 +249,115 @@ body {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 22px;
-  padding: 14px;
+  padding: 12px 14px 14px;
   box-shadow: var(--shadow);
   backdrop-filter: blur(14px);
   transition: background-color 0.6s ease, border-color 0.6s ease, box-shadow 0.6s ease;
+}
+
+/* Hero picker + Difficulty tier strip */
+.stage-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.hero-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.strip-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pill-border);
+  background: var(--pill-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hero-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.hero-btn.active {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 6px 14px -6px rgba(16, 185, 129, 0.7);
+}
+
+.hero-btn[data-character="lara"].active {
+  background: linear-gradient(135deg, #0891b2 0%, #0369a1 100%);
+  box-shadow: 0 6px 14px -6px rgba(3, 105, 161, 0.72);
+}
+
+.hero-btn[data-character="geralt"].active {
+  background: linear-gradient(135deg, #475569 0%, #1e293b 100%);
+  box-shadow: 0 6px 14px -6px rgba(30, 41, 59, 0.75);
+}
+
+.hero-btn:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.tier-hud {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.tier-badge {
+  white-space: nowrap;
+}
+
+.tier-progress-track {
+  width: 84px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  overflow: hidden;
+}
+
+.tier-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #10b981;
+  transition: width 0.2s ease, background-color 0.4s ease;
+}
+
+.tier-next {
+  font-size: 0.74rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stage-card:fullscreen {
@@ -261,6 +370,7 @@ body {
   padding: 20px;
 }
 
+.stage-card:fullscreen .stage-strip,
 .stage-card:fullscreen .canvas-frame {
   width: min(96vw, 1500px);
 }
@@ -282,7 +392,6 @@ body {
   touch-action: manipulation;
 }
 
-/* Post-run score submit bar */
 .submit-bar {
   margin-top: 12px;
   padding: 12px 14px;
@@ -459,8 +568,8 @@ kbd {
 }
 
 .modal-card {
-  width: min(94vw, 560px);
-  max-height: 85vh;
+  width: min(95vw, 660px);
+  max-height: 86vh;
   overflow-y: auto;
   background: var(--modal-bg);
   color: var(--ink);
@@ -497,10 +606,100 @@ kbd {
   gap: 6px;
 }
 
+.world-spotlight {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.16) 0%, rgba(16, 185, 129, 0.14) 100%);
+  border: 1.5px solid rgba(14, 165, 233, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spotlight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spotlight-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--world-ink);
+}
+
+.spotlight-date {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.spotlight-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.spotlight-score {
+  font-size: 1.85rem;
+  font-weight: 900;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.spotlight-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.spotlight-player {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+.spotlight-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--row-hover);
+  border: 1px solid var(--pill-border);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.level-sub {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
 .modal-summary {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+}
+
+.modal-summary-two {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .summary-box {
@@ -621,5 +820,9 @@ kbd {
 
   .name-input {
     width: 100%;
+  }
+
+  .tier-progress-track {
+    width: 56px;
   }
 }
