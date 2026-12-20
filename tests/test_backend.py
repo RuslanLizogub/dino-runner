@@ -27,10 +27,10 @@ class TestLeaderboardLogic(unittest.TestCase):
         self.assertEqual(lb._level_for_score(5720), 6)
 
     def test_plausibility_allows_legit_high_tier_runs_and_blocks_cheats(self):
-        # Legit 5720-pt run over ~230 seconds
-        self.assertTrue(lb._is_score_plausible(5720, 230.0))
-        # Legit fast 1000-pt run in 65s
-        self.assertTrue(lb._is_score_plausible(1000, 65.0))
+        # Legit 5720-pt run over ~200 seconds with weapon kill bonuses
+        self.assertTrue(lb._is_score_plausible(5720, 200.0))
+        # Legit fast 1000-pt run in 45s with target kills
+        self.assertTrue(lb._is_score_plausible(1000, 45.0))
         # Cheat: 9999 points in 5 seconds
         self.assertFalse(lb._is_score_plausible(9999, 5.0))
 
@@ -53,6 +53,7 @@ class TestLeaderboardLogic(unittest.TestCase):
                     "level": 4,
                     "maxSpeed": 2.3,
                     "durationSec": 154.2,
+                    "kills": 18,
                     "character": "geralt",
                     "createdAt": "2026-12-20T10:05:00Z",
                 },
@@ -76,6 +77,8 @@ class TestLeaderboardLogic(unittest.TestCase):
         self.assertEqual([p["rank"] for p in res["top"]], [1, 2, 3])
         self.assertEqual([p["character"] for p in res["top"]], ["dino", "geralt", "lara"])
         self.assertEqual(res["top"][1]["durationSec"], 154.2)
+        self.assertEqual(res["top"][1]["kills"], 18)
+        self.assertIsNone(res["best"]["kills"])
 
 
 if __name__ == "__main__":

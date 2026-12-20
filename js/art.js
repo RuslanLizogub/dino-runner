@@ -518,20 +518,35 @@ window.DinoArt = (() => {
     ctx.roundRect(-4, -5, 24, 7, [2, 4, 6, 4]);
     ctx.fill();
 
-    ctx.strokeStyle = '#064e3b';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(4, -5);
-    ctx.lineTo(22, -5);
-    ctx.stroke();
+    if (dino.attackAnimTimer > 0) {
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.roundRect(6, -8, 17, 10, 4);
+      ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.arc(21, -3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(22, -3, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#064e3b';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(4, -5);
+      ctx.lineTo(22, -5);
+      ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(14, -5);
-    ctx.lineTo(16.5, -1.5);
-    ctx.lineTo(19, -5);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(14, -5);
+      ctx.lineTo(16.5, -1.5);
+      ctx.lineTo(19, -5);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.fillStyle = '#065f46';
     ctx.beginPath();
@@ -968,9 +983,23 @@ window.DinoArt = (() => {
     ctx.restore(); // end head
     ctx.restore(); // end bob
 
-    // Front leg & front arm
+    // Front leg & front arm (aims compact crossbow when firing!)
     drawHumanLeg(ctx, -4, -24 + bob * 0.4, frontLeg, skin, boot, '#92400e', true);
-    drawHumanArm(ctx, -3, -41 + bob, frontArm, topMain, skin, '#5c3a21');
+    if (dino.attackAnimTimer > 0) {
+      drawHumanArm(ctx, 2, -41 + bob, -1.45, topMain, skin, '#5c3a21');
+      ctx.save();
+      ctx.translate(22, -41 + bob);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(-3, -2, 14, 4);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(7, 0, 7, -Math.PI * 0.48, Math.PI * 0.48);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      drawHumanArm(ctx, -3, -41 + bob, frontArm, topMain, skin, '#5c3a21');
+    }
 
     if (mode === 'gameover') {
       drawDizzyStars(ctx, 4, -74, time);
@@ -1062,48 +1091,49 @@ window.DinoArt = (() => {
 
   // ==================== HERO 3: GERALT OF RIVIA (THE WITCHER 3) ====================
 
-  function drawWitcherSwords(ctx, x, y, tilt = 0) {
+  function drawWitcherSwords(ctx, x, y, tilt = 0, silverThrown = false) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(tilt);
 
-    // Steel sword (wider outward angle so both hilts read clearly upright!)
+    // Steel sword (always on back)
     ctx.save();
     ctx.rotate(-0.56);
     ctx.translate(-3, -1);
-    ctx.fillStyle = '#334155'; // dark scabbard
+    ctx.fillStyle = '#334155';
     ctx.fillRect(-3, -6, 5.5, 34);
-    ctx.fillStyle = '#cbd5e1'; // pommel & crossguard
+    ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(-6, -9, 11.5, 3);
-    ctx.fillStyle = '#1e293b'; // grip
+    ctx.fillStyle = '#1e293b';
     ctx.fillRect(-1.5, -20, 3, 11);
-    ctx.fillStyle = '#f8fafc'; // steel pommel cap
+    ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
     ctx.arc(0, -21, 2.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Silver sword (V-shaped ornate Witcher crossguard!)
-    ctx.save();
-    ctx.rotate(-0.22);
-    ctx.translate(4, -3);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(-2.5, -5, 5, 34);
-    // Iconic angled Witcher silver crossguard
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(-6, -11);
-    ctx.lineTo(0, -7);
-    ctx.lineTo(6, -11);
-    ctx.stroke();
-    ctx.fillStyle = '#7f1d1d'; // crimson-wrapped hilt
-    ctx.fillRect(-1.5, -20, 3, 11);
-    ctx.fillStyle = '#fbbf24'; // gold wolf pommel
-    ctx.beginPath();
-    ctx.arc(0, -21.5, 2.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // Silver sword (disappears from back while spinning in flight!)
+    if (!silverThrown) {
+      ctx.save();
+      ctx.rotate(-0.22);
+      ctx.translate(4, -3);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-2.5, -5, 5, 34);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-6, -11);
+      ctx.lineTo(0, -7);
+      ctx.lineTo(6, -11);
+      ctx.stroke();
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(-1.5, -20, 3, 11);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(0, -21.5, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.restore();
   }
@@ -1134,8 +1164,8 @@ window.DinoArt = (() => {
     ctx.save();
     ctx.translate(0, bob);
 
-    // TWO WITCHER SWORDS on back (steel + silver!)
-    drawWitcherSwords(ctx, -11, -43, running ? -0.06 : 0);
+    // TWO WITCHER SWORDS on back (silver disappears while in flight!)
+    drawWitcherSwords(ctx, -11, -43, running ? -0.06 : 0, Boolean(dino.swordInFlight));
 
     // Flowing crimson/dark wolf-school half-cloak tail behind!
     ctx.fillStyle = '#7f1d1d';
@@ -1278,9 +1308,10 @@ window.DinoArt = (() => {
     ctx.restore(); // end head
     ctx.restore(); // end bob
 
-    // Front leg & gauntleted front arm
+    // Front leg & gauntleted front arm (throwing sweep when launching sword!)
     drawHumanLeg(ctx, -4, -24 + bob * 0.4, frontLeg, '#334155', '#0f172a', '#94a3b8', false);
-    drawHumanArm(ctx, -4, -42 + bob, frontArm, armorSteel, '#334155', '#0f172a');
+    const throwArmAngle = dino.attackAnimTimer > 0 ? -1.45 : frontArm;
+    drawHumanArm(ctx, -4, -42 + bob, throwArmAngle, armorSteel, '#334155', '#0f172a');
 
     if (mode === 'gameover') {
       drawDizzyStars(ctx, 4, -75, time);
@@ -1667,6 +1698,224 @@ window.DinoArt = (() => {
     ctx.restore();
   }
 
+  // Destructible desert bullseye target totem (shootable on all levels!)
+  function drawTargetTotem(ctx, obs, groundY, time) {
+    const cx = obs.x + obs.width * 0.5;
+    const topY = groundY - obs.height;
+    const bullY = topY + 22;
+
+    drawGroundShadow(ctx, cx, groundY, obs.width * 0.48, 0);
+
+    ctx.save();
+
+    const woodGrad = ctx.createLinearGradient(cx - 7, topY, cx + 7, topY);
+    woodGrad.addColorStop(0, '#d97706');
+    woodGrad.addColorStop(0.55, '#92400e');
+    woodGrad.addColorStop(1, '#451a03');
+    ctx.fillStyle = woodGrad;
+    ctx.beginPath();
+    ctx.roundRect(cx - 6, topY + 18, 12, obs.height - 17, 3);
+    ctx.fill();
+
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.roundRect(cx - 18, bullY - 3, 36, 7, 3);
+    ctx.fill();
+
+    const pulse = 0.25 + 0.15 * Math.sin(time * 7);
+    ctx.fillStyle = `rgba(251, 113, 133, ${pulse.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 19, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fef2f2';
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 13.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#7f1d1d';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, bullY, 19, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Hero weapon projectiles: Rex Fireball, Lara Crossbow Bolt, Geralt Spinning Silver Sword!
+  function drawProjectile(ctx, proj, time) {
+    ctx.save();
+    ctx.translate(proj.x, proj.y);
+
+    if (proj.kind === 'fireball') {
+      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, proj.radius * 2.1);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      glow.addColorStop(0.45, 'rgba(249, 115, 22, 0.5)');
+      glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, proj.radius * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      const flicker = Math.sin(time * 36) * 4;
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.moveTo(4, -proj.radius * 0.85);
+      ctx.quadraticCurveTo(-proj.radius * 1.9, -4 + flicker, -proj.radius * 2.3, 0);
+      ctx.quadraticCurveTo(-proj.radius * 1.7, 5 - flicker, 4, proj.radius * 0.85);
+      ctx.closePath();
+      ctx.fill();
+
+      const coreGrad = ctx.createRadialGradient(3, -2, 2, 0, 0, proj.radius);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.35, '#fde047');
+      coreGrad.addColorStop(0.75, '#f97316');
+      coreGrad.addColorStop(1, '#dc2626');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, proj.radius, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (proj.kind === 'crossbow') {
+      const trail = ctx.createLinearGradient(-56, 0, 14, 0);
+      trail.addColorStop(0, 'rgba(56, 189, 248, 0)');
+      trail.addColorStop(1, 'rgba(56, 189, 248, 0.85)');
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-56, 0);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-16, -1.8, 28, 3.6);
+
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.moveTo(-16, -1.5);
+      ctx.lineTo(-22, -6);
+      ctx.lineTo(-10, -1.5);
+      ctx.moveTo(-16, 1.5);
+      ctx.lineTo(-22, 6);
+      ctx.lineTo(-10, 1.5);
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(9, -5.5);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(9, 5.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (proj.kind === 'sword') {
+      ctx.save();
+      ctx.rotate(proj.rotation || 0);
+
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, 0, Math.PI * 1.45);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, Math.PI * 0.8, Math.PI * 2.1);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(-2, -24);
+      ctx.lineTo(2, -24);
+      ctx.lineTo(3, 6);
+      ctx.lineTo(-3, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, -23, 2, 28);
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-7, 4);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(7, 4);
+      ctx.stroke();
+
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(-2, 7, 4, 10);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(0, 18, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawImpactEffect(ctx, fx) {
+    const progress = 1 - fx.life / fx.maxLife;
+    const alpha = Math.max(0, 1 - progress);
+    const r = fx.startR + (fx.endR - fx.startR) * progress;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (fx.kind === 'explosion') {
+      const grad = ctx.createRadialGradient(fx.x, fx.y, r * 0.15, fx.x, fx.y, r);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0.7)');
+      grad.addColorStop(0.6, 'rgba(249, 115, 22, 0.45)');
+      grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3 * alpha;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.kind === 'ricochet') {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, r * 0.75, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 + progress * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(fx.x + Math.cos(a) * (r * 0.3), fx.y + Math.sin(a) * (r * 0.3));
+        ctx.lineTo(fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = fx.color || '#fde047';
+      ctx.lineWidth = 2.8 * alpha;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   return {
     getBlendedTheme,
     drawSkyAndBackdrop,
@@ -1674,6 +1923,9 @@ window.DinoArt = (() => {
     drawDino: (ctx, dino, groundY, mode, time) => drawCharacter(ctx, dino, groundY, mode, time, 'dino'),
     drawCactusCluster,
     drawTumbleweed,
+    drawTargetTotem,
     drawPterodactyl,
+    drawProjectile,
+    drawImpactEffect,
   };
 })();

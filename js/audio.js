@@ -1,4 +1,4 @@
-// Warm modern arcade Web Audio API synth (zero external audio files)
+// Warm modern arcade Web Audio API synth with weapon & combat SFX (zero external files)
 window.DinoAudio = (() => {
   let ctx = null;
   let muted = false;
@@ -50,8 +50,35 @@ window.DinoAudio = (() => {
     playNote(130, 75, 0.055, 'sine', 0.07, 0);
   }
 
+  function playAttack(weaponId) {
+    if (weaponId === 'crossbow') {
+      // Crisp mechanical crossbow twang + high zip
+      playNote(920, 420, 0.07, 'triangle', 0.12, 0);
+      playNote(1480, 680, 0.05, 'sine', 0.07, 0.01);
+    } else if (weaponId === 'sword') {
+      // Spinning steel whoosh
+      playNote(280, 560, 0.09, 'sawtooth', 0.065, 0);
+      playNote(560, 260, 0.11, 'triangle', 0.09, 0.06);
+    } else {
+      // Rex fiery roar-blast
+      playNote(240, 110, 0.16, 'sawtooth', 0.1, 0);
+      playNote(480, 170, 0.14, 'triangle', 0.09, 0.015);
+    }
+  }
+
+  function playTargetDestroy() {
+    // Punchy arcade pop + rewarding sparkle chime
+    playNote(260, 110, 0.08, 'sawtooth', 0.08, 0);
+    playNote(660, 1080, 0.11, 'triangle', 0.11, 0.02);
+  }
+
+  function playRicochet() {
+    // Metallic "clink!" against indestructible obstacles (cacti)
+    playNote(1180, 1620, 0.07, 'square', 0.06, 0);
+    playNote(820, 520, 0.09, 'triangle', 0.07, 0.03);
+  }
+
   function playMilestone() {
-    // Cheerful ascending triad chime (C5 -> E5 -> G5 -> C6)
     playNote(523.25, 523.25, 0.09, 'triangle', 0.11, 0);
     playNote(659.25, 659.25, 0.09, 'triangle', 0.11, 0.075);
     playNote(783.99, 783.99, 0.11, 'triangle', 0.12, 0.15);
@@ -59,12 +86,11 @@ window.DinoAudio = (() => {
   }
 
   function playLevelUp() {
-    // Bold heroic fanfare on crossing every 1000 points!
-    playNote(523.25, 523.25, 0.09, 'triangle', 0.13, 0);      // C5
-    playNote(659.25, 659.25, 0.09, 'triangle', 0.13, 0.08);   // E5
-    playNote(783.99, 783.99, 0.09, 'triangle', 0.14, 0.16);   // G5
-    playNote(1046.5, 1046.5, 0.16, 'triangle', 0.14, 0.24);   // C6
-    playNote(1318.5, 1318.5, 0.28, 'sine', 0.12, 0.34);       // E6
+    playNote(523.25, 523.25, 0.09, 'triangle', 0.13, 0);
+    playNote(659.25, 659.25, 0.09, 'triangle', 0.13, 0.08);
+    playNote(783.99, 783.99, 0.09, 'triangle', 0.14, 0.16);
+    playNote(1046.5, 1046.5, 0.16, 'triangle', 0.14, 0.24);
+    playNote(1318.5, 1318.5, 0.28, 'sine', 0.12, 0.34);
   }
 
   function playGameOver() {
@@ -84,6 +110,9 @@ window.DinoAudio = (() => {
   return {
     playJump,
     playLand,
+    playAttack,
+    playTargetDestroy,
+    playRicochet,
     playMilestone,
     playLevelUp,
     playGameOver,

@@ -15,13 +15,17 @@
   const biomeIconEl = document.getElementById('biomeIcon');
   const biomeLabelEl = document.getElementById('biomeLabel');
   const speedLabelEl = document.getElementById('speedLabel');
+  const killsLabelEl = document.getElementById('killsLabel');
   const hiScoreLabelEl = document.getElementById('hiScoreLabel');
   const tierBadgeEl = document.getElementById('tierBadge');
   const tierProgressFillEl = document.getElementById('tierProgressFill');
   const tierNextLabelEl = document.getElementById('tierNextLabel');
+  const weaponInfoBadgeEl = document.getElementById('weaponInfoBadge');
+  const weaponInfoDescEl = document.getElementById('weaponInfoDesc');
   const heroButtons = Array.from(document.querySelectorAll('.hero-btn'));
   const jumpBtn = document.getElementById('jumpBtn');
   const duckBtn = document.getElementById('duckBtn');
+  const attackBtn = document.getElementById('attackBtn');
 
   // Post-run submit bar & leaderboard modal
   const submitBar = document.getElementById('submitBar');
@@ -54,15 +58,22 @@
   const GROUND_Y = 330;
   const DINO_X = 96;
 
-  // Base physics constants (scaled smoothly with difficulty gravityScale to keep constant 157px jump height!)
+  // Base physics constants
   const BASE_GRAVITY = 2750;
   const BASE_FAST_FALL_GRAVITY = 6800;
   const BASE_JUMP_VELOCITY = -930;
   const BASE_SHORT_HOP_CUTOFF = -380;
 
+  // Performance caps to keep frame times crisp at 60-144 FPS
+  const MAX_PARTICLES = 70;
+  const MAX_SPEED_LINES = 18;
+  const MAX_IMPACTS = 12;
+  const MAX_POPUPS = 10;
+
   const INITIAL_SPEED = Progression.INITIAL_SPEED;
   const SCORE_RATE = 12;
-  const BIRD_UNLOCK_SCORE = 120;
+  const BIRD_UNLOCK_SCORE = 110;
+  const TARGET_UNLOCK_SCORE = 30;
   const BIOME_CYCLE_SCORE = 450;
   const HIGH_SCORE_KEY = 'dino_runner_high_score_v1';
   const CHARACTER_KEY = 'dino_runner_character_v1';
@@ -160,6 +171,18 @@
   let activeBodyTheme = 'day';
   let modalOpen = false;
   let scoreSubmittedForRun = false;
+  let nextObstacleId = 1;
+
+  // Cache last rendered DOM HUD values to avoid redundant DOM writes at 60-144 FPS
+  const lastHud = {
+    biome: '',
+    speed: '',
+    kills: -1,
+    hi: '',
+    tier: '',
+    pct: -1,
+    next: '',
+  };
 
   const state = {
     mode: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
@@ -167,9 +190,14 @@
     speed: INITIAL_SPEED,
     gravityScale: 1.0,
     currentLevel: 1,
-    levelBanner: null, // { level, name, hint, color, timer, maxTimer }
+    levelBanner: null,
     score: 0,
     highScore: loadHighScore(),
+    kills: 0,
+    streak: 0,
+    streakTimer: 0,
+    weaponCooldown: 0,
+    weaponCooldownMax: 1.45,
     runDurationSec: 0,
     maxSpeedMult: 1.0,
     newRecordBroken: false,
@@ -191,6 +219,8 @@
       onGround: true,
       ducking: false,
       isBlinking: false,
+      attackAnimTimer: 0,
+      swordInFlight: false,
       runCycle: 0,
       scaleX: 1,
       scaleY: 1,
@@ -209,6 +239,8 @@
     },
 
     obstacles: [],
+    projectiles: [],
+    impacts: [],
     nextObstacleDist: 440,
     particles: [],
     popups: [],
@@ -248,9 +280,13 @@
 
   function updateHeroPickerUI() {
     const hero = Progression.getCharacterById(state.character);
+    const weapon = hero.weapon;
     brandLogo.textContent = hero.icon;
-    const locked = state.mode === 'playing';
+    weaponInfoBadgeEl.textContent = `${weapon.icon} ${weapon.name}`;
+    weaponInfoDescEl.textContent = weapon.summary;
+    attackBtn.textContent = `${weapon.icon} Атака`;
 
+    const locked = state.mode === 'playing';
     for (const btn of heroButtons) {
       const active = btn.dataset.character === state.character;
       btn.classList.toggle('active', active);
@@ -264,9 +300,12 @@
     const hero = Progression.getCharacterById(id);
     if (state.character === hero.id) return;
     state.character = hero.id;
+    state.weaponCooldown = 0;
+    state.weaponCooldownMax = hero.weapon.cooldown;
+    state.dino.swordInFlight = false;
+    state.projectiles = [];
     saveCharacter(hero.id);
     updateHeroPickerUI();
-    // Little visual pop when switching hero!
     state.dino.scaleX = 1.12;
     state.dino.scaleY = 0.9;
     spawnDust(state.dino.x + 30, GROUND_Y, 6, [hero.accent, '#fde047', '#ffffff']);
@@ -281,18 +320,48 @@
   }
 
   function updateHUD(theme, diff) {
-    biomeIconEl.textContent = theme.icon;
-    biomeLabelEl.textContent = theme.name;
-    const mult = (state.speed / INITIAL_SPEED).toFixed(1);
-    speedLabelEl.textContent = `${mult}x`;
-    hiScoreLabelEl.textContent = formatScore(state.highScore);
+    if (lastHud.biome !== theme.name) {
+      lastHud.biome = theme.name;
+      biomeIconEl.textContent = theme.icon;
+      biomeLabelEl.textContent = theme.name;
+      syncOuterTheme(theme.name);
+    }
 
-    tierBadgeEl.textContent = `🔥 ${diff.shortName} · ${diff.name}`;
-    tierProgressFillEl.style.width = `${Math.round(diff.progressInTier * 100)}%`;
-    tierProgressFillEl.style.backgroundColor = diff.badgeColor;
-    tierNextLabelEl.textContent = `до ${diff.nextThreshold}`;
+    const mult = `${(state.speed / INITIAL_SPEED).toFixed(1)}x`;
+    if (lastHud.speed !== mult) {
+      lastHud.speed = mult;
+      speedLabelEl.textContent = mult;
+    }
 
-    syncOuterTheme(theme.name);
+    if (lastHud.kills !== state.kills) {
+      lastHud.kills = state.kills;
+      killsLabelEl.textContent = String(state.kills);
+    }
+
+    const hiStr = formatScore(state.highScore);
+    if (lastHud.hi !== hiStr) {
+      lastHud.hi = hiStr;
+      hiScoreLabelEl.textContent = hiStr;
+    }
+
+    const tierText = `🔥 ${diff.shortName} · ${diff.name}`;
+    if (lastHud.tier !== tierText) {
+      lastHud.tier = tierText;
+      tierBadgeEl.textContent = tierText;
+      tierProgressFillEl.style.backgroundColor = diff.badgeColor;
+    }
+
+    const pct = Math.round(diff.progressInTier * 100);
+    if (lastHud.pct !== pct) {
+      lastHud.pct = pct;
+      tierProgressFillEl.style.width = `${pct}%`;
+    }
+
+    const nextText = `до ${diff.nextThreshold}`;
+    if (lastHud.next !== nextText) {
+      lastHud.next = nextText;
+      tierNextLabelEl.textContent = nextText;
+    }
   }
 
   function renderLeaderboardUI(data) {
@@ -311,6 +380,9 @@
       spotlightPlayer.textContent = `${data.best.name} · ${bestHero.icon} ${bestHero.name}`;
       const metaParts = [`Рів. ${bestLevel}`, `макс. ${Number(data.best.maxSpeed || 1).toFixed(1)}x`];
       if (bestDur) metaParts.push(`час ${bestDur}`);
+      if (typeof data.best.kills === 'number' && data.best.kills > 0) {
+        metaParts.push(`🎯 ${data.best.kills}`);
+      }
       spotlightMeta.textContent = metaParts.join(' · ');
     } else {
       worldRecordSpotlight.classList.add('hidden');
@@ -355,7 +427,10 @@
         const entryLevel = entry.level || Math.floor(entry.score / 1000) + 1;
         const isMe = myName && entry.name.toLowerCase() === myName;
         const dur = formatDuration(entry.durationSec);
-        const speedTitle = dur ? `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x · тривалість ${dur}` : `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x`;
+        const killsTag = typeof entry.kills === 'number' && entry.kills > 0 ? ` · 🎯 ${entry.kills}` : '';
+        const speedTitle = dur
+          ? `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x · тривалість ${dur}${killsTag}`
+          : `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x${killsTag}`;
         return `
           <tr class="${isMe ? 'is-me' : ''}">
             <td class="rank-cell">${rankLabel}</td>
@@ -420,10 +495,10 @@
     if (scoreInt > worldBest && cached.loaded && !cached.error) {
       submitHeadline.textContent = `🎉 Новий світовий рекорд (${hero.icon} ${hero.name}): ${formatScore(scoreInt)}!`;
       submitSubtext.textContent = worldBest > 0
-        ? `Ти побив попередній рекорд (${formatScore(worldBest)} · ${cached.best.name})`
-        : 'Стань першим чемпіоном у глобальній таблиці!';
+        ? `Ти побив попередній рекорд (${formatScore(worldBest)} · ${cached.best.name}) · 🎯 Збито: ${state.kills}`
+        : `Стань першим чемпіоном у глобальній таблиці! · 🎯 Збито: ${state.kills}`;
     } else {
-      submitHeadline.textContent = `Забіг (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Рів. ${state.currentLevel}`;
+      submitHeadline.textContent = `Забіг (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Рів. ${state.currentLevel} · 🎯 ${state.kills}`;
       submitSubtext.textContent = worldBest > 0
         ? `Світовий рекорд зараз: ${formatScore(worldBest)} (${cached.best.name})`
         : 'Надішли результат у загальну таблицю рекордів';
@@ -443,12 +518,18 @@
   }
 
   function resetGame(startImmediately = true) {
+    const weapon = Progression.getWeaponForCharacter(state.character);
     state.mode = startImmediately ? 'playing' : 'idle';
     state.speed = INITIAL_SPEED;
     state.gravityScale = 1.0;
     state.currentLevel = 1;
     state.levelBanner = null;
     state.score = 0;
+    state.kills = 0;
+    state.streak = 0;
+    state.streakTimer = 0;
+    state.weaponCooldown = 0;
+    state.weaponCooldownMax = weapon.cooldown;
     state.runDurationSec = 0;
     state.maxSpeedMult = 1.0;
     state.newRecordBroken = false;
@@ -462,12 +543,16 @@
     d.vy = 0;
     d.onGround = true;
     d.ducking = false;
+    d.attackAnimTimer = 0;
+    d.swordInFlight = false;
     d.runCycle = 0;
     d.scaleX = 1;
     d.scaleY = 1;
     d.jumpBufferTimer = 0;
 
     state.obstacles = [];
+    state.projectiles = [];
+    state.impacts = [];
     state.particles = [];
     state.popups = [];
     state.speedLines = [];
@@ -477,9 +562,16 @@
     updateHeroPickerUI();
   }
 
+  function pushParticle(p) {
+    if (state.particles.length >= MAX_PARTICLES) {
+      state.particles.shift();
+    }
+    state.particles.push(p);
+  }
+
   function spawnDust(x, y, count = 6, colors = ['#f59e0b', '#fcd34d', '#d97706']) {
     for (let i = 0; i < count; i++) {
-      state.particles.push({
+      pushParticle({
         x: x + (Math.random() - 0.5) * 20,
         y: y - Math.random() * 6,
         vx: -state.speed * (0.18 + Math.random() * 0.24) - Math.random() * 40,
@@ -493,33 +585,38 @@
     }
   }
 
-  function spawnCelebrationBurst(x, y, count = 18) {
-    const palette = ['#fde047', '#34d399', '#fb7185', '#38bdf8', '#a78bfa'];
+  function spawnCelebrationBurst(x, y, count = 16, palette = ['#fde047', '#34d399', '#fb7185', '#38bdf8', '#a78bfa']) {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const spd = 80 + Math.random() * 190;
-      state.particles.push({
+      pushParticle({
         x,
         y,
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd - 65,
-        life: 0.55 + Math.random() * 0.35,
-        maxLife: 0.9,
-        r: 3 + Math.random() * 3.2,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        r: 2.8 + Math.random() * 3.2,
         color: palette[i % palette.length],
         gravity: 340,
       });
     }
   }
 
+  function addImpact(kind, x, y, startR, endR, duration = 0.26, color = '#fde047') {
+    if (state.impacts.length >= MAX_IMPACTS) state.impacts.shift();
+    state.impacts.push({ kind, x, y, startR, endR, life: duration, maxLife: duration, color });
+  }
+
   function addFloatingPopup(text, x, y, color = '#fde047') {
+    if (state.popups.length >= MAX_POPUPS) state.popups.shift();
     state.popups.push({
       text,
       x,
       y,
-      vy: -55,
-      life: 1.05,
-      maxLife: 1.05,
+      vy: -58,
+      life: 1.0,
+      maxLife: 1.0,
       color,
     });
   }
@@ -550,6 +647,57 @@
     } else {
       state.dino.jumpBufferTimer = 0.12;
     }
+  }
+
+  function triggerAttack() {
+    if (modalOpen || state.mode !== 'playing') return;
+
+    const weapon = Progression.getWeaponForCharacter(state.character);
+    if (state.weaponCooldown > 0) return;
+    if (weapon.boomerang && state.dino.swordInFlight) return;
+
+    const d = state.dino;
+    const isDucking = d.ducking && d.onGround;
+    const spawnX = d.x + (isDucking ? 74 : 56);
+    const spawnY = isDucking ? GROUND_Y - 22 : d.y + 26;
+
+    state.weaponCooldown = weapon.cooldown;
+    state.weaponCooldownMax = weapon.cooldown;
+    d.attackAnimTimer = 0.22;
+
+    const proj = {
+      kind: weapon.id,
+      x: spawnX,
+      y: spawnY,
+      startX: spawnX,
+      vx: weapon.speed,
+      radius: weapon.radius,
+      range: weapon.range,
+      splashRadius: weapon.splashRadius,
+      pierce: weapon.pierce,
+      boomerang: weapon.boomerang,
+      returning: false,
+      rotation: 0,
+      hitIds: new Set(),
+    };
+
+    if (weapon.boomerang) {
+      d.swordInFlight = true;
+    }
+
+    state.projectiles.push(proj);
+
+    // Subtle recoil squash + muzzle flash particles
+    d.scaleX = 0.94;
+    d.scaleY = 1.05;
+    const muzzleColors =
+      weapon.id === 'fireball'
+        ? ['#fde047', '#f97316', '#ef4444']
+        : weapon.id === 'crossbow'
+        ? ['#38bdf8', '#bae6fd', '#ffffff']
+        : ['#e2e8f0', '#fbbf24', '#38bdf8'];
+    spawnDust(spawnX + 4, spawnY + 4, 4, muzzleColors);
+    Audio.playAttack(weapon.id);
   }
 
   function performJump() {
@@ -610,6 +758,7 @@
 
     totalWidth += 4;
     return {
+      id: nextObstacleId++,
       type: 'cactus',
       x,
       y: GROUND_Y - maxHeight,
@@ -617,6 +766,19 @@
       height: maxHeight,
       armored,
       parts,
+    };
+  }
+
+  function createTargetObstacle(x) {
+    const w = 44;
+    const h = 64;
+    return {
+      id: nextObstacleId++,
+      type: 'target',
+      x,
+      y: GROUND_Y - h,
+      width: w,
+      height: h,
     };
   }
 
@@ -633,10 +795,10 @@
         ? forceSwoop
         : laneKind === 'mid' && Math.random() < diff.swoopBirdChance;
 
-    // Gentle readable swoop oscillation (keeps duck clearance safe while feeling alive!)
     const swoopAmp = swooping ? (laneKind === 'mid' ? 11 : 16) : 0;
 
     return {
+      id: nextObstacleId++,
       type: 'bird',
       x,
       baseY: laneY,
@@ -654,6 +816,7 @@
   function createTumbleweedObstacle(x, diff) {
     const size = 40 + Math.floor(Math.random() * 8);
     return {
+      id: nextObstacleId++,
       type: 'tumbleweed',
       x,
       y: GROUND_Y - size,
@@ -669,7 +832,7 @@
     const startX = WIDTH + 60;
     const canSpawnBird = state.score >= BIRD_UNLOCK_SCORE;
 
-    // Level 3+: Twin Pterodactyl Formation (duck under mid-bird -> jump low-bird!)
+    // Level 3+: Twin Pterodactyl Formation (perfect for Geralt pierce or Rex splash!)
     if (canSpawnBird && diff.twinBirdChance > 0 && Math.random() < diff.twinBirdChance * 0.45) {
       const bird1 = createBirdObstacle(startX, 'mid', diff, false);
       const offset = Progression.computeComboOffset(
@@ -679,7 +842,6 @@
         'duck-then-jump'
       );
       const bird2 = createBirdObstacle(startX + offset, 'low', diff, false);
-      // Sync horizontal speed so the staggered formation holds cleanly
       bird2.speedOffset = bird1.speedOffset;
 
       state.obstacles.push(bird1, bird2);
@@ -693,13 +855,13 @@
       return;
     }
 
-    // Level 2+: Combo Pair (jump cactus/tumbleweed -> land -> duck mid-bird!)
+    // Level 2+: Combo Pair (jump cactus/tumbleweed -> duck or shoot mid-bird!)
     if (canSpawnBird && diff.comboChance > 0 && Math.random() < diff.comboChance * 0.5) {
       const first =
         diff.tumbleweedChance > 0 && Math.random() < 0.35
           ? createTumbleweedObstacle(startX, diff)
           : createCactusObstacle(startX, diff);
-      if (first.type === 'tumbleweed') first.speedOffset = 40; // keep combo rhythm clean
+      if (first.type === 'tumbleweed') first.speedOffset = 40;
 
       const offset = Progression.computeComboOffset(
         state.speed,
@@ -721,8 +883,22 @@
       return;
     }
 
-    // Level 2+: Fast Rolling Tumbleweed!
-    if (diff.tumbleweedChance > 0 && Math.random() < diff.tumbleweedChance) {
+    // Destructible Target Totem (available from early Level 1!)
+    if (state.score >= TARGET_UNLOCK_SCORE && Math.random() < diff.targetChance) {
+      const target = createTargetObstacle(startX);
+      state.obstacles.push(target);
+      const gap = Progression.computeFairGap(
+        state.speed,
+        state.gravityScale,
+        target.width,
+        diff.gapMultiplier
+      );
+      state.nextObstacleDist = gap.minGap + Math.random() * (gap.maxGap - gap.minGap);
+      return;
+    }
+
+    // Fast Rolling Tumbleweed (destructible!)
+    if (state.score >= 80 && diff.tumbleweedChance > 0 && Math.random() < diff.tumbleweedChance) {
       const tw = createTumbleweedObstacle(startX, diff);
       state.obstacles.push(tw);
       const gap = Progression.computeFairGap(
@@ -735,7 +911,7 @@
       return;
     }
 
-    // Single Pterodactyl (standard or swooping!)
+    // Single Pterodactyl (destructible!)
     if (canSpawnBird && Math.random() < diff.birdChance) {
       const roll = Math.random();
       const lane = roll < 0.52 ? 'mid' : roll < 0.86 ? 'low' : 'high';
@@ -751,7 +927,7 @@
       return;
     }
 
-    // Standard / Armored Cactus cluster
+    // Indestructible Cactus cluster
     const cactus = createCactusObstacle(startX, diff);
     state.obstacles.push(cactus);
     const gap = Progression.computeFairGap(
@@ -799,6 +975,14 @@
         h: obs.height - 14,
       };
     }
+    if (obs.type === 'target') {
+      return {
+        x: obs.x + 6,
+        y: obs.y + 4,
+        w: obs.width - 12,
+        h: obs.height - 6,
+      };
+    }
     return {
       x: obs.x + 8,
       y: obs.y + 8,
@@ -816,13 +1000,174 @@
     );
   }
 
+  function circleIntersectsRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function destroyObstacleAt(index) {
+    const obs = state.obstacles[index];
+    if (!obs) return;
+    const box = getObstacleHitbox(obs);
+    const cx = box.x + box.w * 0.5;
+    const cy = box.y + box.h * 0.5;
+
+    state.obstacles.splice(index, 1);
+    state.kills += 1;
+
+    // Combo streak gamification (kills within 4.5s build a streak bonus!)
+    if (state.streakTimer > 0) {
+      state.streak = Math.min(5, state.streak + 1);
+    } else {
+      state.streak = 1;
+    }
+    state.streakTimer = 4.5;
+
+    const basePts = obs.type === 'bird' ? 35 : 25;
+    const bonusPts = basePts + (state.streak > 1 ? (state.streak - 1) * 15 : 0);
+    state.score += bonusPts;
+
+    const burstColors =
+      obs.type === 'bird'
+        ? obs.swooping
+          ? ['#c084fc', '#a855f7', '#fbbf24', '#ffffff']
+          : ['#fb7185', '#f43f5e', '#fbbf24', '#ffffff']
+        : obs.type === 'target'
+        ? ['#ef4444', '#fef2f2', '#d97706', '#fde047']
+        : ['#f59e0b', '#b45309', '#fde68a'];
+
+    spawnCelebrationBurst(cx, cy, 14, burstColors);
+    addImpact('shatter', cx, cy, 8, 42, 0.25, burstColors[0]);
+
+    const label =
+      state.streak > 1 ? `🔥 СЕРІЯ x${state.streak} +${bonusPts}!` : `🎯 +${bonusPts}`;
+    addFloatingPopup(label, cx, cy - 16, state.streak > 1 ? '#fde047' : '#38bdf8');
+    Audio.playTargetDestroy();
+  }
+
+  function triggerFireballSplash(x, y, splashRadius) {
+    addImpact('explosion', x, y, 12, splashRadius, 0.32);
+    spawnCelebrationBurst(x, y, 14, ['#fde047', '#f97316', '#ef4444', '#ffffff']);
+    for (let j = state.obstacles.length - 1; j >= 0; j--) {
+      const target = state.obstacles[j];
+      if (!Progression.isObstacleDestructible(target.type)) continue;
+      if (circleIntersectsRect(x, y, splashRadius, getObstacleHitbox(target))) {
+        destroyObstacleAt(j);
+      }
+    }
+  }
+
+  function updateProjectiles(dt) {
+    const d = state.dino;
+    const returnTargetX = d.x + 34;
+    const returnTargetY = d.ducking && d.onGround ? GROUND_Y - 22 : d.y + 28;
+
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const p = state.projectiles[i];
+
+      if (p.boomerang && p.returning) {
+        const dx = returnTargetX - p.x;
+        const dy = returnTargetY - p.y;
+        const dist = Math.hypot(dx, dy);
+        const retSpeed = 860;
+        if (dist <= 26 || p.x < d.x - 10) {
+          d.swordInFlight = false;
+          state.projectiles.splice(i, 1);
+          continue;
+        }
+        p.x += (dx / dist) * retSpeed * dt;
+        p.y += (dy / dist) * retSpeed * dt;
+        p.rotation -= 26 * dt;
+      } else {
+        p.x += p.vx * dt;
+        if (p.kind === 'sword') {
+          p.rotation += 24 * dt;
+        } else if (p.kind === 'fireball' && Math.random() < 0.45) {
+          pushParticle({
+            x: p.x - 10,
+            y: p.y + (Math.random() - 0.5) * 10,
+            vx: -140 - Math.random() * 60,
+            vy: (Math.random() - 0.5) * 40,
+            life: 0.2,
+            maxLife: 0.2,
+            r: 3 + Math.random() * 2,
+            color: Math.random() < 0.5 ? '#fde047' : '#f97316',
+            gravity: -40,
+          });
+        }
+
+        // Check max travel range
+        if (p.x - p.startX >= p.range || p.x > WIDTH + 40) {
+          if (p.boomerang) {
+            p.returning = true;
+          } else {
+            if (p.splashRadius > 0) {
+              triggerFireballSplash(p.x, p.y, p.splashRadius * 0.75);
+            }
+            state.projectiles.splice(i, 1);
+            continue;
+          }
+        }
+      }
+
+      // Check collision against obstacles
+      let removed = false;
+      for (let j = state.obstacles.length - 1; j >= 0; j--) {
+        const obs = state.obstacles[j];
+        if (p.hitIds.has(obs.id)) continue;
+
+        const box = getObstacleHitbox(obs);
+        if (!circleIntersectsRect(p.x, p.y, p.radius, box)) continue;
+
+        p.hitIds.add(obs.id);
+
+        if (Progression.isObstacleDestructible(obs.type)) {
+          if (p.splashRadius > 0) {
+            // Rex Fireball: destroys target + triggers wide area splash!
+            destroyObstacleAt(j);
+            triggerFireballSplash(p.x, p.y, p.splashRadius);
+            state.projectiles.splice(i, 1);
+            removed = true;
+            break;
+          }
+
+          destroyObstacleAt(j);
+          if (!p.pierce) {
+            state.projectiles.splice(i, 1);
+            removed = true;
+            break;
+          }
+        } else {
+          // Indestructible obstacle (cactus): metallic shield ricochet!
+          addImpact('ricochet', p.x, p.y, 6, 30, 0.24);
+          spawnDust(p.x, p.y, 6, ['#e2e8f0', '#94a3b8', '#fde047']);
+          addFloatingPopup('🛡️ Броня!', p.x, p.y - 16, '#e2e8f0');
+          Audio.playRicochet();
+
+          if (p.boomerang && !p.returning) {
+            p.returning = true;
+          } else if (!p.boomerang) {
+            state.projectiles.splice(i, 1);
+            removed = true;
+            break;
+          }
+        }
+      }
+
+      if (removed) continue;
+    }
+  }
+
   function update(dt) {
     elapsed += dt;
 
-    // Always smoothly relax character squash/stretch (even on idle hero switch!)
     const d = state.dino;
     d.scaleX += (1 - d.scaleX) * Math.min(1, dt * 14);
     d.scaleY += (1 - d.scaleY) * Math.min(1, dt * 14);
+    if (d.attackAnimTimer > 0) d.attackAnimTimer = Math.max(0, d.attackAnimTimer - dt);
 
     const driftSpeed = state.mode === 'playing' ? state.speed : 55;
     for (const c of state.scenery.clouds) {
@@ -857,18 +1202,28 @@
       return;
     }
 
-    // Playing state: compute dynamic difficulty from current score!
+    // Playing state
     const diff = Progression.getDifficultyForScore(state.score);
     state.speed = diff.speed;
     state.gravityScale = diff.gravityScale;
     state.runDurationSec += dt;
     state.maxSpeedMult = Math.max(state.maxSpeedMult, state.speed / INITIAL_SPEED);
 
+    if (state.weaponCooldown > 0) {
+      state.weaponCooldown = Math.max(0, state.weaponCooldown - dt);
+    }
+    if (state.streakTimer > 0) {
+      state.streakTimer = Math.max(0, state.streakTimer - dt);
+      if (state.streakTimer === 0) state.streak = 0;
+    }
+
     const prevScoreInt = Math.floor(state.score);
     state.score += SCORE_RATE * (state.speed / INITIAL_SPEED) * dt;
-    const scoreInt = Math.floor(state.score);
 
-    // Check 1000-point Difficulty Level Up!
+    // Update projectiles & combat hits BEFORE hero collision so last-millisecond shots save you!
+    updateProjectiles(dt);
+
+    const scoreInt = Math.floor(state.score);
     const nextDiff = Progression.getDifficultyForScore(state.score);
     if (nextDiff.level > state.currentLevel) {
       state.currentLevel = nextDiff.level;
@@ -880,7 +1235,7 @@
         timer: 2.6,
         maxTimer: 2.6,
       };
-      spawnCelebrationBurst(d.x + 36, d.y + 10, 26);
+      spawnCelebrationBurst(d.x + 36, d.y + 10, 22);
       Audio.playLevelUp();
     }
 
@@ -903,10 +1258,9 @@
       state.lastMilestone = milestone;
       state.milestoneScoreShown = milestone;
       state.milestoneFlashTimer = 1.25;
-      // Avoid double chime on exact 1000s (Level Up plays bigger fanfare)
       if (milestone % 1000 !== 0) {
         addFloatingPopup(`+${milestone}!`, d.x + 48, d.y - 18, '#fef08a');
-        spawnCelebrationBurst(d.x + 36, d.y + 10);
+        spawnCelebrationBurst(d.x + 36, d.y + 10, 12);
         Audio.playMilestone();
       }
     }
@@ -955,7 +1309,7 @@
         d.onGround = true;
         d.scaleX = 1.15;
         d.scaleY = 0.85;
-        spawnDust(d.x + 28, GROUND_Y, 7);
+        spawnDust(d.x + 28, GROUND_Y, 6);
         Audio.playLand();
 
         if (d.jumpBufferTimer > 0 && !keys.duckHeld) {
@@ -966,7 +1320,7 @@
       }
     } else {
       d.runCycle += dt * (11 + (state.speed - INITIAL_SPEED) * 0.014);
-      if (Math.random() < (d.ducking ? 0.34 : 0.16)) {
+      if (Math.random() < (d.ducking ? 0.3 : 0.14)) {
         spawnDust(d.x + 14, GROUND_Y, 1);
       }
     }
@@ -981,9 +1335,8 @@
       }
     }
 
-    // Wind / speed streaks scale with difficulty windIntensity!
-    const windChance = state.speed > 600 ? 0.2 + nextDiff.windIntensity * 0.55 : 0;
-    if (windChance > 0 && Math.random() < windChance) {
+    const windChance = state.speed > 600 ? 0.18 + nextDiff.windIntensity * 0.5 : 0;
+    if (windChance > 0 && state.speedLines.length < MAX_SPEED_LINES && Math.random() < windChance) {
       const sandy = nextDiff.windIntensity > 0.35 && Math.random() < 0.45;
       state.speedLines.push({
         x: WIDTH + 30,
@@ -1048,6 +1401,12 @@
       p.vy += p.gravity * dt;
     }
 
+    for (let i = state.impacts.length - 1; i >= 0; i--) {
+      const fx = state.impacts[i];
+      fx.life -= dt;
+      if (fx.life <= 0) state.impacts.splice(i, 1);
+    }
+
     for (let i = state.popups.length - 1; i >= 0; i--) {
       const pop = state.popups[i];
       pop.life -= dt;
@@ -1100,16 +1459,28 @@
         Art.drawPterodactyl(ctx, obs, GROUND_Y);
       } else if (obs.type === 'tumbleweed') {
         Art.drawTumbleweed(ctx, obs, GROUND_Y);
+      } else if (obs.type === 'target') {
+        Art.drawTargetTotem(ctx, obs, GROUND_Y, elapsed);
       } else {
         Art.drawCactusCluster(ctx, obs, GROUND_Y);
       }
 
       if (showHitboxes) {
         const box = getObstacleHitbox(obs);
-        ctx.strokeStyle = '#ef4444';
+        ctx.strokeStyle = Progression.isObstacleDestructible(obs.type) ? '#f59e0b' : '#ef4444';
         ctx.lineWidth = 2;
         ctx.strokeRect(box.x, box.y, box.w, box.h);
       }
+    }
+
+    // Impact shockwaves (explosions / shatters / ricochets)
+    for (const fx of state.impacts) {
+      Art.drawImpactEffect(ctx, fx);
+    }
+
+    // Active projectiles (fireball, crossbow bolt, spinning silver sword)
+    for (const proj of state.projectiles) {
+      Art.drawProjectile(ctx, proj, elapsed);
     }
 
     for (const p of state.particles) {
@@ -1122,7 +1493,6 @@
       ctx.restore();
     }
 
-    // Active Hero (Rex / Lara / Geralt)
     Art.drawCharacter(ctx, state.dino, GROUND_Y, state.mode, elapsed, state.character);
 
     if (showHitboxes) {
@@ -1135,19 +1505,19 @@
     for (const pop of state.popups) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
-      ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = '800 19px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
       ctx.strokeText(pop.text, pop.x, pop.y);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, pop.x, pop.y);
       ctx.restore();
     }
 
+    drawWeaponOverlay();
     drawScoreOverlay(diff);
 
-    // Level-Up celebratory banner on crossing 1000, 2000, 3000...
     if (state.levelBanner && state.mode === 'playing') {
       drawLevelUpBanner(state.levelBanner);
     }
@@ -1157,8 +1527,8 @@
       const readyWord = hero.id === 'lara' ? 'ГОТОВА' : 'ГОТОВИЙ';
       drawCenterCard(
         `${hero.icon}  ${hero.name.toUpperCase()} ${readyWord} ДО ЗАБІГУ!`,
-        'Натисни SPACE або клікни, щоб почати',
-        'Кожні 1000 очок складність зростає: перекотиполе, штормові птахи та комбо!',
+        'Space — стрибок · ↓ — присісти · E / Shift — постріл зброєю',
+        `${hero.weapon.icon} ${hero.weapon.name}: ${hero.weapon.summary}`,
         hero.accent
       );
     } else if (state.mode === 'paused') {
@@ -1173,6 +1543,72 @@
       drawDimBackdrop();
       drawGameOverCard();
     }
+
+    ctx.restore();
+  }
+
+  function drawWeaponOverlay() {
+    const hero = Progression.getCharacterById(state.character);
+    const weapon = hero.weapon;
+    const ready = state.weaponCooldown <= 0 && !(weapon.boomerang && state.dino.swordInFlight);
+    const ratio = ready
+      ? 1
+      : weapon.boomerang && state.dino.swordInFlight
+      ? 0.35
+      : Math.max(0, 1 - state.weaponCooldown / state.weaponCooldownMax);
+
+    const x = 20;
+    const y = 18;
+    const pillW = 216;
+    const pillH = 44;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, pillW, pillH, 14);
+    ctx.fill();
+
+    ctx.strokeStyle = ready ? hero.accent : 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = ready ? 1.8 : 1.2;
+    ctx.stroke();
+
+    // Keycap badge [E]
+    ctx.fillStyle = ready ? hero.accent : 'rgba(148, 163, 184, 0.35)';
+    ctx.beginPath();
+    ctx.roundRect(x + 10, y + 10, 24, 24, 7);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText('E', x + 22, y + 22.5);
+
+    // Weapon name & status
+    ctx.textAlign = 'left';
+    ctx.font = '700 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    const statusText = ready
+      ? `${weapon.icon} ${weapon.name}`
+      : weapon.boomerang && state.dino.swordInFlight
+      ? `${weapon.icon} У польоті...`
+      : `${weapon.icon} Перезарядка...`;
+    ctx.fillText(statusText, x + 42, y + 16);
+
+    // Cooldown bar
+    const barX = x + 42;
+    const barY = y + 28;
+    const barW = pillW - 56;
+    const barH = 6;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 3);
+    ctx.fill();
+
+    ctx.fillStyle = ready ? hero.accent : '#fbbf24';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(4, barW * ratio), barH, 3);
+    ctx.fill();
 
     ctx.restore();
   }
@@ -1209,7 +1645,6 @@
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
       ctx.fillRect(x + 126, y + 10, 1, pillH - 20);
     } else {
-      // Show subtle level tag inside score pill when no world best yet
       ctx.textAlign = 'left';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = diff.badgeColor;
@@ -1265,7 +1700,7 @@
   }
 
   function drawCenterCard(title, subtitle, hint, accentColor) {
-    const cardW = 540;
+    const cardW = 580;
     const cardH = hint ? 132 : 106;
     const cx = WIDTH * 0.5;
     const x = cx - cardW * 0.5;
@@ -1293,7 +1728,7 @@
     ctx.fillText(title, cx, y + 28);
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.font = '600 14.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.fillText(subtitle, cx, y + 64);
 
     if (hint) {
@@ -1307,11 +1742,11 @@
   function drawGameOverCard() {
     const worldBest = Leaderboard.getCached().best;
     const hero = Progression.getCharacterById(state.character);
-    const cardW = 490;
-    const cardH = 182;
+    const cardW = 520;
+    const cardH = 186;
     const cx = WIDTH * 0.5;
     const x = cx - cardW * 0.5;
-    const y = 64;
+    const y = 62;
 
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
@@ -1331,9 +1766,9 @@
     ctx.fillText('ГРУ ЗАВЕРШЕНО', cx, y + 16);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 15.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(
-      `${hero.icon} РАХУНОК: ${formatScore(state.score)}  ·  РІВ.${state.currentLevel}  ·  ТВІЙ: ${formatScore(state.highScore)}`,
+      `${hero.icon} РАХУНОК: ${formatScore(state.score)} · РІВ.${state.currentLevel} · 🎯 ${state.kills} · ТВІЙ: ${formatScore(state.highScore)}`,
       cx,
       y + 56
     );
@@ -1345,12 +1780,12 @@
       const bestHero = Progression.getCharacterById(worldBest.character);
       worldLine = `СВІТОВИЙ РЕКОРД: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
     }
-    ctx.fillText(worldLine, cx, y + 84);
+    ctx.fillText(worldLine, cx, y + 86);
 
     const btnW = 232;
     const btnH = 42;
     const bx = cx - btnW * 0.5;
-    const by = y + 118;
+    const by = y + 122;
     const btnGrad = ctx.createLinearGradient(bx, by, bx + btnW, by + btnH);
     btnGrad.addColorStop(0, '#10b981');
     btnGrad.addColorStop(1, '#059669');
@@ -1413,7 +1848,6 @@
     return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
   }
 
-  // Hero picker clicks
   for (const btn of heroButtons) {
     btn.addEventListener('click', () => {
       selectCharacter(btn.dataset.character);
@@ -1421,7 +1855,6 @@
     });
   }
 
-  // Score submission handler
   submitBar.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (scoreSubmittedForRun) return;
@@ -1440,6 +1873,7 @@
         durationSec: Math.max(0.6, state.runDurationSec),
         maxSpeed: Number(state.maxSpeedMult.toFixed(1)),
         character: state.character,
+        kills: state.kills,
       });
 
       scoreSubmittedForRun = true;
@@ -1500,6 +1934,14 @@
       e.preventDefault();
       selectCharacter('geralt');
       return;
+    }
+
+    if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'Enter') {
+      if (state.mode === 'playing') {
+        e.preventDefault();
+        triggerAttack();
+        return;
+      }
     }
 
     if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
@@ -1572,8 +2014,17 @@
     }
   });
 
+  // Left click = jump/start, Right click = fire weapon!
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (e.button === 2) {
+      triggerAttack();
+      return;
+    }
     keys.jumpHeld = true;
     triggerJump();
   });
@@ -1597,6 +2048,11 @@
   jumpBtn.addEventListener('pointercancel', () => {
     keys.jumpHeld = false;
     releaseJump();
+  });
+
+  attackBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    triggerAttack();
   });
 
   duckBtn.addEventListener('pointerdown', (e) => {

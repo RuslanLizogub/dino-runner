@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dino Runner v3 — Пустельний забіг</title>
-  <link rel="stylesheet" href="style.css?v=3.0.1" />
+  <title>Dino Runner v4 — Арсенал героїв</title>
+  <link rel="stylesheet" href="style.css?v=4.0.0" />
 </head>
 <body>
   <main class="page">
@@ -14,9 +14,9 @@
         <div class="brand-text">
           <div class="title-row">
             <h1 class="title">Dino Runner</h1>
-            <span class="version-pill">v3.0</span>
+            <span class="version-pill">v4.0</span>
           </div>
-          <p class="subtitle">Пустельний забіг · Герої та рівні складності</p>
+          <p class="subtitle">Пустельний забіг · Арсенал героїв</p>
         </div>
       </div>
 
@@ -28,6 +28,10 @@
         <div class="stat-pill" title="Поточна швидкість">
           <span aria-hidden="true">⚡</span>
           <span id="speedLabel">1.0x</span>
+        </div>
+        <div class="stat-pill" title="Знищено цілей за забіг">
+          <span aria-hidden="true">🎯</span>
+          <span id="killsLabel">0</span>
         </div>
         <div class="stat-pill stat-pill-gold" title="Твій особистий найкращий результат">
           <span aria-hidden="true">🏆</span>
@@ -66,17 +70,20 @@
       <div class="stage-strip">
         <div class="hero-picker" role="radiogroup" aria-label="Вибір персонажа">
           <span class="strip-label">Герой:</span>
-          <button class="hero-btn active" type="button" data-character="dino" aria-checked="true" title="Рекс — смарагдовий динозаврик (1)">
+          <button class="hero-btn active" type="button" data-character="dino" aria-checked="true" title="Рекс — вогняна куля зі сплешем (1)">
             <span class="hero-emoji" aria-hidden="true">🦖</span>
             <span class="hero-name">Рекс</span>
+            <span class="hero-weapon-mini" aria-hidden="true">🔥</span>
           </button>
-          <button class="hero-btn" type="button" data-character="lara" aria-checked="false" title="Лара — шукачка пригод (2)">
+          <button class="hero-btn" type="button" data-character="lara" aria-checked="false" title="Лара — швидкісний арбалет (2)">
             <span class="hero-emoji" aria-hidden="true">🏹</span>
             <span class="hero-name">Лара</span>
+            <span class="hero-weapon-mini" aria-hidden="true">⚡</span>
           </button>
-          <button class="hero-btn" type="button" data-character="geralt" aria-checked="false" title="Ґеральт із Рівії — Відьмак (3)">
+          <button class="hero-btn" type="button" data-character="geralt" aria-checked="false" title="Ґеральт — срібний меч-бумеранг наскрізь (3)">
             <span class="hero-emoji" aria-hidden="true">⚔️</span>
             <span class="hero-name">Ґеральт</span>
+            <span class="hero-weapon-mini" aria-hidden="true">↩️</span>
           </button>
         </div>
 
@@ -89,11 +96,18 @@
         </div>
       </div>
 
+      <!-- Компактний рядок характеристик зброї активного героя -->
+      <div class="weapon-info-bar">
+        <span id="weaponInfoBadge" class="weapon-info-badge">🔥 Вогняна куля</span>
+        <span id="weaponInfoDesc" class="weapon-info-desc">Сплеш-вибух по площі · середня дальність · КД 1.45с</span>
+        <span class="weapon-legend">🎯 Збивай: мішені, птахів, перекотиполе · 🛡️ Броня: кактуси</span>
+      </div>
+
       <div class="canvas-frame">
         <canvas id="gameCanvas" width="1100" height="400" tabindex="0" aria-label="Гра Dino Runner"></canvas>
       </div>
 
-      <!-- Компактна панель збереження результату після завершення забігу -->
+      <!-- Панель збереження результату після завершення забігу -->
       <form id="submitBar" class="submit-bar hidden" autocomplete="off">
         <div class="submit-summary">
           <span id="submitHeadline" class="submit-headline">Збережи результат у загальний рейтинг!</span>
@@ -115,13 +129,15 @@
 
       <div class="touch-controls" aria-label="Сенсорне керування">
         <button id="duckBtn" class="touch-btn touch-btn-duck" type="button">↓ Присісти</button>
+        <button id="attackBtn" class="touch-btn touch-btn-attack" type="button">🔥 Атака</button>
         <button id="jumpBtn" class="touch-btn touch-btn-jump" type="button">↑ Стрибок</button>
       </div>
     </section>
 
     <footer class="controls-bar" aria-label="Підказки з керування">
-      <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — стрибок (утримуй вище)</div>
+      <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — стрибок</div>
       <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присісти / швидке падіння</div>
+      <div class="hint"><kbd>E</kbd> / <kbd>Shift</kbd> / <kbd>Enter</kbd> / <kbd>ПКМ</kbd> — постріл зброєю</div>
       <div class="hint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> — герой · <kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — екран</div>
     </footer>
   </main>
@@ -171,10 +187,10 @@
     </div>
   </div>
 
-  <script src="js/progression.js?v=3.0.1"></script>
-  <script src="js/art.js?v=3.0.1"></script>
-  <script src="js/audio.js?v=3.0.1"></script>
-  <script src="js/leaderboard.js?v=3.0.1"></script>
-  <script src="js/game.js?v=3.0.1"></script>
+  <script src="js/progression.js?v=4.0.0"></script>
+  <script src="js/art.js?v=4.0.0"></script>
+  <script src="js/audio.js?v=4.0.0"></script>
+  <script src="js/leaderboard.js?v=4.0.0"></script>
+  <script src="js/game.js?v=4.0.0"></script>
 </body>
 </html>

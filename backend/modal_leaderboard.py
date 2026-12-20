@@ -39,9 +39,8 @@ def _level_for_score(score: int) -> int:
 
 
 def _is_score_plausible(score: int, duration_sec: float) -> bool:
-    # Even at absolute max speed (1360 px/s -> ~2.9x -> ~35 pts/sec),
-    # 44 pts/sec + 65 buffer gives generous headroom for legit 5000+ runs.
-    max_plausible = int(duration_sec * 44) + 65
+    # Account for high-tier speed (~35 pts/sec) + weapon target kill bonuses (+25/+35)
+    max_plausible = int(duration_sec * 55) + 120
     return score <= max_plausible
 
 
@@ -73,6 +72,8 @@ def _build_response(board: dict, limit: int = 10) -> dict:
             if isinstance(raw_duration, (int, float)) and raw_duration > 0
             else None
         )
+        raw_kills = entry.get("kills")
+        kills_val = int(raw_kills) if isinstance(raw_kills, (int, float)) and raw_kills >= 0 else None
         top.append(
             {
                 "rank": idx + 1,
@@ -81,6 +82,7 @@ def _build_response(board: dict, limit: int = 10) -> dict:
                 "level": int(entry.get("level") or _level_for_score(score_int)),
                 "maxSpeed": round(float(entry.get("maxSpeed", 1.0)), 1),
                 "durationSec": duration_val,
+                "kills": kills_val,
                 "character": _sanitize_character(entry.get("character")),
                 "createdAt": entry.get("createdAt", ""),
             }
@@ -107,7 +109,7 @@ def api():
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel, Field
 
-    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.2.1")
+    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.3.0")
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -123,10 +125,11 @@ def api():
         durationSec: float = Field(..., ge=0.4, le=86400)
         maxSpeed: float = Field(default=1.0, ge=1.0, le=4.0)
         character: str = Field(default="dino", max_length=16)
+        kills: int = Field(default=0, ge=0, le=9999)
 
     @web_app.get("/health")
     def health():
-        return {"ok": True, "service": APP_NAME, "version": "1.2.1"}
+        return {"ok": True, "service": APP_NAME, "version": "1.3.0"}
 
     @web_app.get("/leaderboard")
     def get_leaderboard(limit: int = Query(default=10, ge=1, le=50)):
@@ -163,6 +166,7 @@ def api():
                 "level": level,
                 "maxSpeed": round(float(payload.maxSpeed), 1),
                 "durationSec": round(float(payload.durationSec), 1),
+                "kills": int(payload.kills),
                 "character": character,
                 "createdAt": now_iso,
             }

@@ -322,6 +322,43 @@ body {
   cursor: not-allowed;
 }
 
+.hero-weapon-mini {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.weapon-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--row-hover);
+  border: 1px solid var(--pill-border);
+  font-size: 0.78rem;
+}
+
+.weapon-info-badge {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.weapon-info-desc {
+  color: var(--muted);
+  font-weight: 600;
+  flex: 1;
+  min-width: 200px;
+}
+
+.weapon-legend {
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .tier-hud {
   display: flex;
   align-items: center;
@@ -509,6 +546,12 @@ body {
   background: var(--pill-bg);
   color: var(--ink);
   border: 1px solid var(--pill-border);
+}
+
+.touch-btn-attack {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -6px rgba(249, 115, 22, 0.55);
 }
 
 .touch-btn-jump {
