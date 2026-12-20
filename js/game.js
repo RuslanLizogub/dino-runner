@@ -1204,7 +1204,7 @@
       ctx.textAlign = 'left';
       ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.fillStyle = '#7dd3fc';
-      ctx.fillText(`BEST ${formatScore(worldBest.score)}`, x + 14, y + pillH * 0.5 + 1);
+      ctx.fillText(`ТОП ${formatScore(worldBest.score)}`, x + 14, y + pillH * 0.5 + 1);
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
       ctx.fillRect(x + 126, y + 10, 1, pillH - 20);
