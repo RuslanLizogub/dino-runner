@@ -14,8 +14,8 @@ This file gives coding agents complete context, architecture, invariants, deploy
 - **Global Leaderboard Backend:** Modal serverless FastAPI app (`dino-runner-leaderboard`)
   - **Modal Workspace:** `ruslanlizogub0201` (Starter plan — \$30/mo free credits, \$20 soft workspace cap)
   - **Live API Base:** `https://ruslanlizogub0201--dino-runner-leaderboard-api.us-east.modal.run`
-  - **Endpoints:** `GET /health`, `GET /leaderboard?limit=10`, `POST /scores`
-  - **Storage:** Persistent `modal.Dict` named `dino-runner-scores-v1` (key `"board"`, top 100 players by score + `totalRuns`).
+  - **Endpoints:** `GET /health`, `GET /leaderboard?limit=10&version=4.1&character=all`, `POST /scores`
+  - **Storage:** Persistent `modal.Dict` named `dino-runner-scores-v1` with version-isolated keys (`board:<version>`, e.g. `board:4.1`), a `versions` registry, and read-only `"board"` (`"legacy"`) archive. Inside each version, best runs are stored per `(player, character)` (top 100 per bucket) + `totalRuns`.
   - **Cost-efficiency settings:** `cpu=0.25`, `memory=256`, `scaledown_window=60`, `@modal.concurrent(max_inputs=50)`, scales to zero (`min_containers=0`) when idle.
 
 ### Billing & Safety Guardrails
@@ -61,13 +61,15 @@ dino-runner/
 - **100% Ukrainian (`uk-UA`)** for all user-facing strings, dates, canvas text, backend error messages, and `README.md`. Avoid Russian leftovers (`ы`, `э`, `ъ`, `ё`, etc.).
 - Keep grammatical gender accurate for heroes (`Рекс ГОТОВИЙ`, `Лара ГОТОВА`, `Ґеральт ГОТОВИЙ`).
 
-### Cache-Busting Contract (CRITICAL!)
+### Cache-Busting & Version-Scoped Ratings Contract (CRITICAL!)
 - GitHub Pages serves static assets with `Cache-Control: max-age=600`.
 - **Whenever you edit `style.css` or any `js/*.js` file, bump the `?v=X.Y.Z` query string identically on ALL 6 asset tags in `index.html`** (`style.css` + 5 scripts).
-- `tests/test_integrity.mjs` enforces that every asset exists, carries `?v=X.Y.Z`, uses the same version, and every `document.getElementById(...)` in `js/game.js` exists in `index.html`.
+- **Whenever you release a new game version (mechanics, balance, or difficulty change):** bump `GAME_VERSION` (`js/progression.js`), `CURRENT_VERSION` (`backend/modal_leaderboard.py`), and `.version-pill` (`index.html`) together, then deploy both backend and frontend. Each version automatically starts a clean global leaderboard (`board:<version>`) and clean local personal best (`dino_runner_high_score_v<version>`), keeping previous versions in read-only archive and rejecting stale-version submissions (`HTTP 409`).
+- `tests/test_integrity.mjs` enforces version parity across frontend/backend/HTML, matching `?v=X.Y.Z` on all 6 assets, and DOM ID parity between `js/game.js` and `index.html`.
 
 ### Heroes, Hitboxes & Asymmetric Weapons (`js/progression.js`)
 - All 3 heroes share identical collision hitboxes (`40×54` standing, `68×30` ducking on `1100×400` logical canvas, `GROUND_Y = 330`) so the global leaderboard stays fair.
+- Run attribution: single-hero runs are attributed to that hero (`dino`, `lara`, `geralt`) and locked at game over (switching hero on Game Over only prepares the next run). If a player switches hero on pause and resumes the same run, the run is attributed as `"mixed"` (`🔀 Змішаний`) across Game Over, Submit bar, and Modal leaderboard so it never counts toward an individual hero.
 - Controls: Jump (`Space`/`↑`/`W`/Left click), Duck/Fast-fall (`↓`/`S`), Attack (`E`/`Shift`/`Enter`/Right click), Hero switch when not actively running (`1`/`2`/`3`), Leaderboard (`L`), Pause (`P`/`Esc`), Mute (`M`), Fullscreen (`F`), Hitbox debug (`H`).
 - Asymmetric weapon balance:
   - `dino` (**🦖 Рекс** — `fireball`): medium speed (`680`), medium range (`440`), `1.45s` cooldown, wide `64px` splash explosion.

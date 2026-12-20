@@ -35,10 +35,14 @@
   const submitScoreBtn = document.getElementById('submitScoreBtn');
   const openBoardFromBarBtn = document.getElementById('openBoardFromBarBtn');
   const leaderboardModal = document.getElementById('leaderboardModal');
+  const modalTitle = document.getElementById('modalTitle');
   const modalMeta = document.getElementById('modalMeta');
+  const boardHeroTabs = document.getElementById('boardHeroTabs');
+  const boardVersionTabs = document.getElementById('boardVersionTabs');
   const modalCurrentScore = document.getElementById('modalCurrentScore');
   const modalLocalBest = document.getElementById('modalLocalBest');
   const worldRecordSpotlight = document.getElementById('worldRecordSpotlight');
+  const spotlightKicker = document.getElementById('spotlightKicker');
   const spotlightDate = document.getElementById('spotlightDate');
   const spotlightScore = document.getElementById('spotlightScore');
   const spotlightPlayer = document.getElementById('spotlightPlayer');
@@ -71,11 +75,12 @@
   const MAX_POPUPS = 10;
 
   const INITIAL_SPEED = Progression.INITIAL_SPEED;
+  const GAME_VERSION = Progression.GAME_VERSION;
   const SCORE_RATE = 12;
   const BIRD_UNLOCK_SCORE = 110;
   const TARGET_UNLOCK_SCORE = 30;
   const BIOME_CYCLE_SCORE = 450;
-  const HIGH_SCORE_KEY = 'dino_runner_high_score_v1';
+  const HIGH_SCORE_KEY = `dino_runner_high_score_v${GAME_VERSION}`;
   const CHARACTER_KEY = 'dino_runner_character_v1';
 
   const FLOWER_COLORS = ['#fb7185', '#f472b6', '#fbbf24', '#fb923c', null];
@@ -170,6 +175,9 @@
   let elapsed = 0;
   let activeBodyTheme = 'day';
   let modalOpen = false;
+  let modalVersion = GAME_VERSION;
+  let modalCharacterFilter = 'all';
+  let renderedVersionsKey = '';
   let scoreSubmittedForRun = false;
   let nextObstacleId = 1;
 
@@ -184,9 +192,13 @@
     next: '',
   };
 
+  const initialCharacter = loadCharacter();
+
   const state = {
     mode: 'idle', // 'idle' | 'playing' | 'paused' | 'gameover'
-    character: loadCharacter(),
+    character: initialCharacter,
+    runCharacters: [],
+    runCharacterId: initialCharacter,
     speed: INITIAL_SPEED,
     gravityScale: 1.0,
     currentLevel: 1,
@@ -295,13 +307,38 @@
     }
   }
 
+  function recordRunCharacter(charId) {
+    const normalized = Progression.getCharacterById(charId).id;
+    if (!state.runCharacters.includes(normalized)) {
+      state.runCharacters.push(normalized);
+    }
+    state.runCharacterId = Progression.resolveRunCharacter(state.runCharacters);
+  }
+
+  function formatRunHeroesTrail() {
+    return state.runCharacters
+      .map((id) => {
+        const h = Progression.getCharacterById(id);
+        return `${h.icon} ${h.name}`;
+      })
+      .join(' → ');
+  }
+
   function selectCharacter(id) {
     if (state.mode === 'playing') return;
     const hero = Progression.getCharacterById(id);
     if (state.character === hero.id) return;
     state.character = hero.id;
-    state.weaponCooldown = 0;
-    state.weaponCooldownMax = hero.weapon.cooldown;
+    if (state.mode === 'paused') {
+      // Preserve remaining cooldown so switching on pause cannot reset weapon reload
+      state.weaponCooldownMax = Math.max(hero.weapon.cooldown, state.weaponCooldown);
+    } else {
+      state.weaponCooldown = 0;
+      state.weaponCooldownMax = hero.weapon.cooldown;
+    }
+    if (state.mode === 'idle') {
+      state.runCharacterId = hero.id;
+    }
     state.dino.swordInFlight = false;
     state.projectiles = [];
     saveCharacter(hero.id);
@@ -364,66 +401,135 @@
     }
   }
 
-  function renderLeaderboardUI(data) {
-    if (data.best) {
-      const bestHero = Progression.getCharacterById(data.best.character);
-      const bestLevel = data.best.level || Math.floor(data.best.score / 1000) + 1;
-      const bestWhen = formatDateTime(data.best.createdAt);
-      const bestDur = formatDuration(data.best.durationSec);
+  function formatVersionLabel(ver, isCurrent) {
+    if (ver === 'legacy') return `Архів (до v${GAME_VERSION})`;
+    return isCurrent ? `v${ver} · актуальна` : `v${ver}`;
+  }
 
-      worldBestLabel.textContent = `${bestHero.icon} ${formatScore(data.best.score)} · ${data.best.name}`;
-      worldBestPill.title = `Світовий рекорд: ${formatScore(data.best.score)} · ${data.best.name} (${bestHero.icon} ${bestHero.name}) · ${bestWhen}`;
+  function formatVersionShort(ver) {
+    return ver === 'legacy' ? `архів до v${GAME_VERSION}` : `v${ver}`;
+  }
+
+  function syncModalFilterButtons(modal) {
+    const heroButtonsList = boardHeroTabs.querySelectorAll('.filter-tab');
+    for (const btn of heroButtonsList) {
+      const active = btn.dataset.boardCharacter === modal.characterFilter;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+
+    const versions = Array.isArray(modal.availableVersions) && modal.availableVersions.length
+      ? modal.availableVersions
+      : [GAME_VERSION];
+    const key = `${versions.join(',')}|${modal.version}`;
+    if (key !== renderedVersionsKey) {
+      renderedVersionsKey = key;
+      boardVersionTabs.innerHTML = versions
+        .map((ver) => {
+          const isCur = ver === modal.currentVersion;
+          const active = ver === modal.version;
+          const label = formatVersionLabel(ver, isCur);
+          return `<button class="filter-tab${active ? ' active' : ''}" type="button" role="tab" aria-selected="${active}" data-board-version="${escapeHtml(ver)}">${escapeHtml(label)}</button>`;
+        })
+        .join('');
+    }
+  }
+
+  function renderLeaderboardUI(snapshot) {
+    const season = snapshot && snapshot.season ? snapshot.season : Leaderboard.getCached();
+    const modal = snapshot && snapshot.modal ? snapshot.modal : Leaderboard.getModalData();
+
+    // 1. Topbar world best pill ALWAYS reflects the active game version overall board
+    if (season.best) {
+      const seasonHero = Progression.getRunCharacterMeta(season.best.character);
+      const seasonWhen = formatDateTime(season.best.createdAt);
+      worldBestLabel.textContent = `${seasonHero.icon} ${formatScore(season.best.score)} · ${season.best.name}`;
+      worldBestPill.title = `Світовий рекорд v${GAME_VERSION}: ${formatScore(season.best.score)} · ${season.best.name} (${seasonHero.icon} ${seasonHero.name}) · ${seasonWhen}`;
+    } else if (!season.loaded) {
+      worldBestLabel.textContent = '...';
+    } else if (season.error) {
+      worldBestLabel.textContent = 'офлайн';
+    } else {
+      worldBestLabel.textContent = `v${GAME_VERSION} · старт`;
+      worldBestPill.title = `Новий рейтинг v${GAME_VERSION} ще порожній — стань #1!`;
+    }
+
+    // 2. Modal reflects selected version + hero filter
+    syncModalFilterButtons(modal);
+    const verShort = formatVersionShort(modal.version);
+    const filterHero =
+      modal.characterFilter && modal.characterFilter !== 'all'
+        ? Progression.getRunCharacterMeta(modal.characterFilter)
+        : null;
+
+    modalTitle.textContent = filterHero
+      ? `🌍 Рейтинг · ${filterHero.icon} ${filterHero.name} (${verShort})`
+      : `🌍 Світовий рейтинг · ${verShort}`;
+
+    if (modal.best) {
+      const bestHero = Progression.getRunCharacterMeta(modal.best.character);
+      const bestLevel = modal.best.level || Math.floor(modal.best.score / 1000) + 1;
+      const bestWhen = formatDateTime(modal.best.createdAt);
+      const bestDur = formatDuration(modal.best.durationSec);
 
       worldRecordSpotlight.classList.remove('hidden');
-      spotlightScore.textContent = formatScore(data.best.score);
+      spotlightKicker.textContent = filterHero
+        ? `👑 РЕКОРД ГЕРОЯ (${filterHero.icon} ${filterHero.name.toUpperCase()}) · ${verShort.toUpperCase()}`
+        : `👑 СВІТОВИЙ РЕКОРД · ${verShort.toUpperCase()}`;
+      spotlightScore.textContent = formatScore(modal.best.score);
       spotlightDate.textContent = `Коли: ${bestWhen}`;
-      spotlightPlayer.textContent = `${data.best.name} · ${bestHero.icon} ${bestHero.name}`;
-      const metaParts = [`Рів. ${bestLevel}`, `макс. ${Number(data.best.maxSpeed || 1).toFixed(1)}x`];
+      spotlightPlayer.textContent = `${modal.best.name} · ${bestHero.icon} ${bestHero.name}`;
+      const metaParts = [`Рів. ${bestLevel}`, `макс. ${Number(modal.best.maxSpeed || 1).toFixed(1)}x`];
       if (bestDur) metaParts.push(`час ${bestDur}`);
-      if (typeof data.best.kills === 'number' && data.best.kills > 0) {
-        metaParts.push(`🎯 ${data.best.kills}`);
+      if (typeof modal.best.kills === 'number' && modal.best.kills > 0) {
+        metaParts.push(`🎯 ${modal.best.kills}`);
       }
       spotlightMeta.textContent = metaParts.join(' · ');
     } else {
       worldRecordSpotlight.classList.add('hidden');
-      if (!data.loaded) {
-        worldBestLabel.textContent = '...';
-      } else if (data.error) {
-        worldBestLabel.textContent = 'офлайн';
-      } else {
-        worldBestLabel.textContent = 'порожньо';
-      }
     }
 
     modalCurrentScore.textContent = formatScore(state.score);
     modalLocalBest.textContent = formatScore(state.highScore);
 
-    if (!data.loaded) {
-      modalMeta.textContent = 'Завантаження світового рейтингу...';
+    if (!modal.loaded) {
+      modalMeta.textContent = `Завантаження рейтингу (${verShort})...`;
       leaderboardBody.innerHTML = '<div class="board-empty">Підключаємося до бази рекордів...</div>';
       return;
     }
 
-    if (data.error) {
+    if (modal.error) {
       modalMeta.textContent = 'Не вдалося завантажити рейтинг (локальний рекорд працює)';
-      leaderboardBody.innerHTML = `<div class="board-empty">Сервер тимчасово недоступний (${escapeHtml(data.error)}). Натисни ↻, щоб спробувати знову.</div>`;
+      leaderboardBody.innerHTML = `<div class="board-empty">Сервер тимчасово недоступний (${escapeHtml(modal.error)}). Натисни ↻, щоб спробувати знову.</div>`;
       return;
     }
 
-    modalMeta.textContent = `Усього забігів: ${data.totalRuns} · Гравців у базі: ${data.totalPlayers}`;
+    const filterNote = filterHero
+      ? ` · Лише чисті забіги (${filterHero.icon} ${filterHero.name})`
+      : ' · Нова версія = чистий рейтинг';
+    modalMeta.textContent = `Забігів: ${modal.totalRuns} · Гравців: ${modal.totalPlayers}${filterNote}`;
 
-    if (!data.top.length) {
-      leaderboardBody.innerHTML = '<div class="board-empty">Таблиця поки порожня — зіграй перший забіг і стань #1! 🏆</div>';
+    const archiveNotice = !modal.isCurrentVersion
+      ? `<div class="archive-banner">📦 Архів попередньої версії (${escapeHtml(verShort)}) — лише для перегляду. Нові результати записуються в окремий рейтинг v${escapeHtml(GAME_VERSION)}.</div>`
+      : '';
+
+    if (!modal.top.length) {
+      const emptyMsg = filterHero
+        ? `Для героя ${filterHero.icon} ${filterHero.name} у версії ${verShort} ще немає чистих забігів. Змішані забіги сюди не зараховуються!`
+        : modal.isCurrentVersion
+        ? `Сезон v${GAME_VERSION} відкрито з чистого аркуша — зіграй перший забіг і стань #1! 🏆`
+        : 'У цьому архіві немає збережених забігів.';
+      leaderboardBody.innerHTML = `${archiveNotice}<div class="board-empty">${escapeHtml(emptyMsg)}</div>`;
       return;
     }
 
     const myName = (Leaderboard.getSavedName() || '').trim().toLowerCase();
     const medals = ['🥇', '🥈', '🥉'];
 
-    const rows = data.top
+    const rows = modal.top
       .map((entry, i) => {
         const rankLabel = medals[i] || `#${entry.rank}`;
-        const hero = Progression.getCharacterById(entry.character);
+        const hero = Progression.getRunCharacterMeta(entry.character);
         const entryLevel = entry.level || Math.floor(entry.score / 1000) + 1;
         const isMe = myName && entry.name.toLowerCase() === myName;
         const dur = formatDuration(entry.durationSec);
@@ -435,7 +541,7 @@
           <tr class="${isMe ? 'is-me' : ''}">
             <td class="rank-cell">${rankLabel}</td>
             <td>${escapeHtml(entry.name)}${isMe ? ' <span style="opacity:0.65">(ти)</span>' : ''}</td>
-            <td><span class="hero-tag">${hero.icon} ${hero.name}</span></td>
+            <td><span class="hero-tag${hero.isMixed ? ' hero-tag-mixed' : ''}">${hero.icon} ${hero.name}</span></td>
             <td class="num score-cell" title="${speedTitle}">${formatScore(entry.score)}<span class="level-sub">Рів.${entryLevel}</span></td>
             <td class="num date-cell">${formatDateTime(entry.createdAt)}</td>
           </tr>
@@ -444,6 +550,7 @@
       .join('');
 
     leaderboardBody.innerHTML = `
+      ${archiveNotice}
       <table class="board-table">
         <thead>
           <tr>
@@ -459,6 +566,14 @@
     `;
   }
 
+  function refreshModalLeaderboard() {
+    Leaderboard.fetchLeaderboard(10, {
+      version: modalVersion,
+      character: modalCharacterFilter,
+      updateModal: true,
+    });
+  }
+
   function openLeaderboardModal() {
     if (state.mode === 'playing') {
       state.mode = 'paused';
@@ -466,9 +581,14 @@
       updateHeroPickerUI();
     }
     modalOpen = true;
+    modalVersion = GAME_VERSION;
+    modalCharacterFilter = 'all';
     leaderboardModal.classList.remove('hidden');
-    renderLeaderboardUI(Leaderboard.getCached());
-    Leaderboard.fetchLeaderboard(10);
+    renderLeaderboardUI({
+      season: Leaderboard.getCached(),
+      modal: Leaderboard.getModalData(),
+    });
+    refreshModalLeaderboard();
   }
 
   function closeLeaderboardModal() {
@@ -490,18 +610,28 @@
 
     const cached = Leaderboard.getCached();
     const worldBest = cached.best ? cached.best.score : 0;
-    const hero = Progression.getCharacterById(state.character);
+    const runHero = Progression.getRunCharacterMeta(state.runCharacterId);
+    const isMixed = Boolean(runHero.isMixed);
+    const mixedTrail = isMixed ? formatRunHeroesTrail() : '';
 
     if (scoreInt > worldBest && cached.loaded && !cached.error) {
-      submitHeadline.textContent = `🎉 Новий світовий рекорд (${hero.icon} ${hero.name}): ${formatScore(scoreInt)}!`;
-      submitSubtext.textContent = worldBest > 0
-        ? `Ти побив попередній рекорд (${formatScore(worldBest)} · ${cached.best.name}) · 🎯 Збито: ${state.kills}`
-        : `Стань першим чемпіоном у глобальній таблиці! · 🎯 Збито: ${state.kills}`;
+      submitHeadline.textContent = `🎉 Новий світовий рекорд v${GAME_VERSION} (${runHero.icon} ${runHero.name}): ${formatScore(scoreInt)}!`;
+      if (isMixed) {
+        submitSubtext.textContent = `Герої: ${mixedTrail} · не йде в залік окремого героя · 🎯 Збито: ${state.kills}`;
+      } else {
+        submitSubtext.textContent = worldBest > 0
+          ? `Ти побив рекорд v${GAME_VERSION} (${formatScore(worldBest)} · ${cached.best.name}) · 🎯 Збито: ${state.kills}`
+          : `Стань першим чемпіоном у рейтингу v${GAME_VERSION}! · 🎯 Збито: ${state.kills}`;
+      }
     } else {
-      submitHeadline.textContent = `Забіг (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Рів. ${state.currentLevel} · 🎯 ${state.kills}`;
-      submitSubtext.textContent = worldBest > 0
-        ? `Світовий рекорд зараз: ${formatScore(worldBest)} (${cached.best.name})`
-        : 'Надішли результат у загальну таблицю рекордів';
+      submitHeadline.textContent = `Забіг (${runHero.icon} ${runHero.name}): ${formatScore(scoreInt)} · Рів. ${state.currentLevel} · 🎯 ${state.kills}`;
+      if (isMixed) {
+        submitSubtext.textContent = `Герої забігу: ${mixedTrail} · не йде в залік окремого героя`;
+      } else {
+        submitSubtext.textContent = worldBest > 0
+          ? `Рекорд v${GAME_VERSION} зараз: ${formatScore(worldBest)} (${cached.best.name})`
+          : `Надішли результат у чистий рейтинг v${GAME_VERSION}`;
+      }
     }
 
     if (!playerNameInput.value) {
@@ -520,6 +650,8 @@
   function resetGame(startImmediately = true) {
     const weapon = Progression.getWeaponForCharacter(state.character);
     state.mode = startImmediately ? 'playing' : 'idle';
+    state.runCharacters = startImmediately ? [state.character] : [];
+    state.runCharacterId = state.character;
     state.speed = INITIAL_SPEED;
     state.gravityScale = 1.0;
     state.currentLevel = 1;
@@ -1533,11 +1665,17 @@
       );
     } else if (state.mode === 'paused') {
       drawDimBackdrop();
+      const willBeMixed =
+        Progression.resolveRunCharacter([...state.runCharacters, state.character]) ===
+        Progression.MIXED_CHARACTER.id;
+      const pauseHint = willBeMixed
+        ? '⚠️ Забіг буде позначено як «🔀 Змішаний» (не в залік окремого героя)'
+        : 'Зміна героя на паузі позначить забіг як «🔀 Змішаний»';
       drawCenterCard(
         'ПАУЗА',
         'Натисни P або Space, щоб продовжити',
-        'Можна змінити героя зверху на паузі',
-        '#38bdf8'
+        pauseHint,
+        willBeMixed ? '#a855f7' : '#38bdf8'
       );
     } else if (state.mode === 'gameover') {
       drawDimBackdrop();
@@ -1741,7 +1879,7 @@
 
   function drawGameOverCard() {
     const worldBest = Leaderboard.getCached().best;
-    const hero = Progression.getCharacterById(state.character);
+    const runHero = Progression.getRunCharacterMeta(state.runCharacterId);
     const cardW = 520;
     const cardH = 186;
     const cx = WIDTH * 0.5;
@@ -1766,19 +1904,19 @@
     ctx.fillText('ГРУ ЗАВЕРШЕНО', cx, y + 16);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = '700 14.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(
-      `${hero.icon} РАХУНОК: ${formatScore(state.score)} · РІВ.${state.currentLevel} · 🎯 ${state.kills} · ТВІЙ: ${formatScore(state.highScore)}`,
+      `${runHero.icon} ${runHero.name.toUpperCase()} · ${formatScore(state.score)} · РІВ.${state.currentLevel} · 🎯 ${state.kills} · ТВІЙ: ${formatScore(state.highScore)}`,
       cx,
       y + 56
     );
 
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    let worldLine = 'СВІТОВИЙ РЕКОРД: збережи свій результат нижче!';
+    let worldLine = `РЕКОРД v${GAME_VERSION}: збережи свій результат нижче!`;
     if (worldBest) {
-      const bestHero = Progression.getCharacterById(worldBest.character);
-      worldLine = `СВІТОВИЙ РЕКОРД: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
+      const bestHero = Progression.getRunCharacterMeta(worldBest.character);
+      worldLine = `РЕКОРД v${GAME_VERSION}: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
     }
     ctx.fillText(worldLine, cx, y + 86);
 
@@ -1817,6 +1955,7 @@
       state.mode = 'paused';
     } else if (state.mode === 'paused') {
       state.mode = 'playing';
+      recordRunCharacter(state.character);
     }
     updatePauseUI();
     updateHeroPickerUI();
@@ -1872,24 +2011,35 @@
         score: scoreInt,
         durationSec: Math.max(0.6, state.runDurationSec),
         maxSpeed: Number(state.maxSpeedMult.toFixed(1)),
-        character: state.character,
+        character: state.runCharacterId,
         kills: state.kills,
       });
 
       scoreSubmittedForRun = true;
       submitScoreBtn.textContent = 'Збережено ✓';
 
+      const submittedHero = Progression.getRunCharacterMeta(res.character || state.runCharacterId);
+      const heroRankText =
+        !submittedHero.isMixed && res.heroRank
+          ? ` · ${submittedHero.icon} ${submittedHero.name}: #${res.heroRank}`
+          : submittedHero.isMixed
+          ? ' · Не йде в залік окремого героя'
+          : '';
+
       if (res.isNewWorldRecord) {
-        submitHeadline.textContent = `🏆 Ти #1 у світі! (${formatScore(scoreInt)})`;
-        submitSubtext.textContent = `Нік: ${res.playerName} · Результат у топі рейтингу`;
+        submitHeadline.textContent = `🏆 Ти #1 у версії v${GAME_VERSION}! (${formatScore(scoreInt)})`;
+        submitSubtext.textContent = `Нік: ${res.playerName}${heroRankText}`;
       } else if (res.isNewPersonalBest && res.rank) {
-        submitHeadline.textContent = `Збережено! Твоє місце: #${res.rank}`;
-        submitSubtext.textContent = `Особистий рекорд у рейтингу оновлено (${res.playerName})`;
+        submitHeadline.textContent = `Збережено в v${GAME_VERSION}! Загальне місце: #${res.rank}`;
+        submitSubtext.textContent = `Особистий рекорд оновлено (${res.playerName})${heroRankText}`;
+      } else if (res.isNewHeroBest && !submittedHero.isMixed && res.heroRank) {
+        submitHeadline.textContent = `Оновлено рекорд героя (${submittedHero.icon} ${submittedHero.name}): #${res.heroRank}`;
+        submitSubtext.textContent = `Загальне місце у v${GAME_VERSION}: #${res.rank || '—'}`;
       } else if (res.rank) {
-        submitHeadline.textContent = `Забіг враховано · Твоє місце в топі: #${res.rank}`;
-        submitSubtext.textContent = `Твій найкращий результат у базі вищий за поточний забіг`;
+        submitHeadline.textContent = `Забіг враховано · Загальне місце v${GAME_VERSION}: #${res.rank}`;
+        submitSubtext.textContent = `Твій найкращий результат у v${GAME_VERSION} вищий за поточний${heroRankText}`;
       } else {
-        submitHeadline.textContent = 'Забіг надіслано до бази!';
+        submitHeadline.textContent = `Забіг надіслано до рейтингу v${GAME_VERSION}!`;
         submitSubtext.textContent = 'Спробуй побити поріг Топ-100';
       }
 
@@ -2091,7 +2241,25 @@
   worldBestPill.addEventListener('click', openLeaderboardModal);
   openBoardFromBarBtn.addEventListener('click', openLeaderboardModal);
   closeBoardBtn.addEventListener('click', closeLeaderboardModal);
-  refreshBoardBtn.addEventListener('click', () => Leaderboard.fetchLeaderboard(10));
+  refreshBoardBtn.addEventListener('click', refreshModalLeaderboard);
+
+  boardHeroTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-board-character]');
+    if (!btn) return;
+    const nextChar = btn.dataset.boardCharacter || 'all';
+    if (nextChar === modalCharacterFilter) return;
+    modalCharacterFilter = nextChar;
+    refreshModalLeaderboard();
+  });
+
+  boardVersionTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-board-version]');
+    if (!btn) return;
+    const nextVer = btn.dataset.boardVersion || GAME_VERSION;
+    if (nextVer === modalVersion) return;
+    modalVersion = nextVer;
+    refreshModalLeaderboard();
+  });
 
   leaderboardModal.addEventListener('click', (e) => {
     if (e.target === leaderboardModal) {

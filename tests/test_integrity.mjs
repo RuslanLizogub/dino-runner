@@ -38,3 +38,19 @@ test('all CSS and JS assets in index.html exist and use matching cache-busting q
 
   assert.equal(versions.size, 1, `All assets should share the same cache-busting version, found: ${[...versions]}`);
 });
+
+test('frontend GAME_VERSION matches backend CURRENT_VERSION and index.html version badge', () => {
+  const progressionJs = fs.readFileSync(path.join(rootDir, 'js/progression.js'), 'utf8');
+  const backendPy = fs.readFileSync(path.join(rootDir, 'backend/modal_leaderboard.py'), 'utf8');
+
+  const jsMatch = progressionJs.match(/const GAME_VERSION = ['"]([^'"]+)['"]/);
+  const pyMatch = backendPy.match(/CURRENT_VERSION = ["']([^"']+)["']/);
+  const badgeMatch = html.match(/class="version-pill">v([^<]+)</);
+
+  assert.ok(jsMatch, 'Expected GAME_VERSION in js/progression.js');
+  assert.ok(pyMatch, 'Expected CURRENT_VERSION in backend/modal_leaderboard.py');
+  assert.ok(badgeMatch, 'Expected version-pill badge in index.html');
+
+  assert.equal(jsMatch[1], pyMatch[1], 'Frontend GAME_VERSION must match backend CURRENT_VERSION');
+  assert.equal(badgeMatch[1], jsMatch[1], 'index.html version-pill must match GAME_VERSION');
+});

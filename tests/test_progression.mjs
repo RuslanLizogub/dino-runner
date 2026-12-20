@@ -32,6 +32,26 @@ test('characters catalog includes default dino plus lara and geralt with distinc
   assert.ok(geraltW.cooldown > laraW.cooldown);
 });
 
+test('mixed-hero run attribution keeps single-hero runs pure and marks hero switches as mixed', () => {
+  assert.equal(Progression.MIXED_CHARACTER.id, 'mixed');
+  assert.equal(Progression.MIXED_CHARACTER.name, 'Змішаний');
+  assert.equal(Progression.MIXED_CHARACTER.icon, '🔀');
+  assert.equal(Progression.MIXED_CHARACTER.isMixed, true);
+
+  assert.equal(Progression.resolveRunCharacter(['geralt']), 'geralt');
+  assert.equal(Progression.resolveRunCharacter(['lara', 'lara']), 'lara');
+  assert.equal(Progression.resolveRunCharacter(['geralt', 'lara']), 'mixed');
+  assert.equal(Progression.resolveRunCharacter(['dino', 'lara', 'geralt']), 'mixed');
+  assert.equal(Progression.resolveRunCharacter(['mixed']), 'mixed');
+  assert.equal(Progression.resolveRunCharacter([]), 'dino');
+  assert.equal(Progression.resolveRunCharacter(null), 'dino');
+
+  assert.equal(Progression.getRunCharacterMeta('mixed').id, 'mixed');
+  assert.equal(Progression.getRunCharacterMeta('MIXED').name, 'Змішаний');
+  assert.equal(Progression.getRunCharacterMeta('lara').id, 'lara');
+  assert.equal(Progression.getRunCharacterMeta('unknown').id, 'dino');
+});
+
 test('destructible vs indestructible obstacle rules are enforced', () => {
   assert.equal(Progression.isObstacleDestructible('bird'), true);
   assert.equal(Progression.isObstacleDestructible('tumbleweed'), true);

@@ -6,6 +6,7 @@
   }
   root.DinoProgression = api;
 })(typeof window !== 'undefined' ? window : globalThis, () => {
+  const GAME_VERSION = '4.1';
   const INITIAL_SPEED = 470;
   const ABSOLUTE_MAX_SPEED = 1360;
 
@@ -71,6 +72,15 @@
       },
     },
   ];
+
+  const MIXED_CHARACTER = {
+    id: 'mixed',
+    name: 'Змішаний',
+    subtitle: 'Зміна героя під час забігу',
+    icon: '🔀',
+    accent: '#a855f7',
+    isMixed: true,
+  };
 
   const TIERS = [
     {
@@ -174,6 +184,29 @@
     return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
   }
 
+  function getRunCharacterMeta(id) {
+    if (typeof id === 'string' && id.trim().toLowerCase() === MIXED_CHARACTER.id) {
+      return MIXED_CHARACTER;
+    }
+    return getCharacterById(id);
+  }
+
+  function resolveRunCharacter(usedCharacters) {
+    if (!usedCharacters) return CHARACTERS[0].id;
+    const unique = new Set();
+    for (const id of usedCharacters) {
+      if (typeof id === 'string' && id.trim().toLowerCase() === MIXED_CHARACTER.id) {
+        return MIXED_CHARACTER.id;
+      }
+      if (id != null && id !== '') {
+        unique.add(getCharacterById(id).id);
+      }
+    }
+    if (unique.size === 0) return CHARACTERS[0].id;
+    if (unique.size === 1) return [...unique][0];
+    return MIXED_CHARACTER.id;
+  }
+
   function getWeaponForCharacter(id) {
     return getCharacterById(id).weapon;
   }
@@ -255,11 +288,15 @@
   }
 
   return {
+    GAME_VERSION,
     INITIAL_SPEED,
     ABSOLUTE_MAX_SPEED,
     CHARACTERS,
+    MIXED_CHARACTER,
     TIERS,
     getCharacterById,
+    getRunCharacterMeta,
+    resolveRunCharacter,
     getWeaponForCharacter,
     isObstacleDestructible,
     getDifficultyForScore,

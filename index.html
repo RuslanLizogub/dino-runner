@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dino Runner v4 — Арсенал героїв</title>
-  <link rel="stylesheet" href="style.css?v=4.0.0" />
+  <title>Dino Runner v4.1 — Арсенал героїв</title>
+  <link rel="stylesheet" href="style.css?v=4.1.0" />
 </head>
 <body>
   <main class="page">
@@ -14,7 +14,7 @@
         <div class="brand-text">
           <div class="title-row">
             <h1 class="title">Dino Runner</h1>
-            <span class="version-pill">v4.0</span>
+            <span class="version-pill">v4.1</span>
           </div>
           <p class="subtitle">Пустельний забіг · Арсенал героїв</p>
         </div>
@@ -147,7 +147,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 id="modalTitle" class="modal-title">🌍 Світовий рейтинг</h2>
+          <h2 id="modalTitle" class="modal-title">🌍 Світовий рейтинг · v4.1</h2>
           <p id="modalMeta" class="modal-meta">Завантаження найкращих забігів...</p>
         </div>
         <div class="modal-actions">
@@ -156,9 +156,19 @@
         </div>
       </div>
 
+      <div class="board-filters" aria-label="Фільтри рейтингу">
+        <div id="boardHeroTabs" class="filter-group" role="tablist" aria-label="Фільтр за героєм">
+          <button class="filter-tab active" type="button" role="tab" aria-selected="true" data-board-character="all">Усі</button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-board-character="dino">🦖 Рекс</button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-board-character="lara">🏹 Лара</button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-board-character="geralt">⚔️ Ґеральт</button>
+        </div>
+        <div id="boardVersionTabs" class="filter-group filter-group-versions" role="tablist" aria-label="Версія рейтингу"></div>
+      </div>
+
       <div id="worldRecordSpotlight" class="world-spotlight hidden">
         <div class="spotlight-top">
-          <span class="spotlight-kicker">👑 СВІТОВИЙ РЕКОРД</span>
+          <span id="spotlightKicker" class="spotlight-kicker">👑 СВІТОВИЙ РЕКОРД · v4.1</span>
           <span id="spotlightDate" class="spotlight-date">—</span>
         </div>
         <div class="spotlight-main">
@@ -176,7 +186,7 @@
           <strong id="modalCurrentScore" class="summary-value">00000</strong>
         </div>
         <div class="summary-box">
-          <span class="summary-label">Твій особистий найкращий</span>
+          <span class="summary-label">Твій особистий (v4.1)</span>
           <strong id="modalLocalBest" class="summary-value">00000</strong>
         </div>
       </div>
@@ -187,10 +197,10 @@
     </div>
   </div>
 
-  <script src="js/progression.js?v=4.0.0"></script>
-  <script src="js/art.js?v=4.0.0"></script>
-  <script src="js/audio.js?v=4.0.0"></script>
-  <script src="js/leaderboard.js?v=4.0.0"></script>
-  <script src="js/game.js?v=4.0.0"></script>
+  <script src="js/progression.js?v=4.1.0"></script>
+  <script src="js/art.js?v=4.1.0"></script>
+  <script src="js/audio.js?v=4.1.0"></script>
+  <script src="js/leaderboard.js?v=4.1.0"></script>
+  <script src="js/game.js?v=4.1.0"></script>
 </body>
 </html>
