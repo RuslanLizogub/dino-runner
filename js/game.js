@@ -69,11 +69,11 @@
 
   const FLOWER_COLORS = ['#fb7185', '#f472b6', '#fbbf24', '#fb923c', null];
   const LEVEL_HINTS = {
-    2: 'Перекати-поле, тройные кактусы и комбо!',
-    3: 'Штормовые птеродактили и песчаная буря!',
-    4: 'Парные атаки птиц и хищный ритм!',
-    5: 'Огненный темп и плотные цепочки препятствий!',
-    6: 'Бесконечное ускорение каждые +1000 очков!',
+    2: 'Перекотиполе, потрійні кактуси та комбо!',
+    3: 'Штормові птеродактилі та піщана буря!',
+    4: 'Парні атаки птахів і хижий ритм!',
+    5: 'Вогняний темп і щільні ланцюжки перешкод!',
+    6: 'Нескінченне прискорення кожні +1000 очок!',
   };
 
   function setupCanvasResolution() {
@@ -133,7 +133,7 @@
     if (!iso) return '—';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '—';
-    return d.toLocaleString('ru-RU', {
+    return d.toLocaleString('uk-UA', {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -146,7 +146,7 @@
     const total = Math.round(sec);
     const m = Math.floor(total / 60);
     const s = total % 60;
-    return m > 0 ? `${m}м ${String(s).padStart(2, '0')}с` : `${s}с`;
+    return m > 0 ? `${m}хв ${String(s).padStart(2, '0')}с` : `${s}с`;
   }
 
   const keys = {
@@ -273,7 +273,7 @@
   }
 
   function syncOuterTheme(themeName) {
-    const next = themeName === 'Ночь' ? 'night' : themeName === 'Закат' ? 'sunset' : 'day';
+    const next = themeName === 'Ніч' ? 'night' : themeName === 'Захід' ? 'sunset' : 'day';
     if (next === activeBodyTheme) return;
     activeBodyTheme = next;
     document.body.classList.toggle('theme-sunset', next === 'sunset');
@@ -303,14 +303,14 @@
       const bestDur = formatDuration(data.best.durationSec);
 
       worldBestLabel.textContent = `${bestHero.icon} ${formatScore(data.best.score)} · ${data.best.name}`;
-      worldBestPill.title = `Мировой рекорд: ${formatScore(data.best.score)} · ${data.best.name} (${bestHero.icon} ${bestHero.name}) · ${bestWhen}`;
+      worldBestPill.title = `Світовий рекорд: ${formatScore(data.best.score)} · ${data.best.name} (${bestHero.icon} ${bestHero.name}) · ${bestWhen}`;
 
       worldRecordSpotlight.classList.remove('hidden');
       spotlightScore.textContent = formatScore(data.best.score);
-      spotlightDate.textContent = `Когда: ${bestWhen}`;
+      spotlightDate.textContent = `Коли: ${bestWhen}`;
       spotlightPlayer.textContent = `${data.best.name} · ${bestHero.icon} ${bestHero.name}`;
-      const metaParts = [`Ур. ${bestLevel}`, `макс. ${Number(data.best.maxSpeed || 1).toFixed(1)}x`];
-      if (bestDur) metaParts.push(`время ${bestDur}`);
+      const metaParts = [`Рів. ${bestLevel}`, `макс. ${Number(data.best.maxSpeed || 1).toFixed(1)}x`];
+      if (bestDur) metaParts.push(`час ${bestDur}`);
       spotlightMeta.textContent = metaParts.join(' · ');
     } else {
       worldRecordSpotlight.classList.add('hidden');
@@ -319,7 +319,7 @@
       } else if (data.error) {
         worldBestLabel.textContent = 'офлайн';
       } else {
-        worldBestLabel.textContent = 'пусто';
+        worldBestLabel.textContent = 'порожньо';
       }
     }
 
@@ -327,21 +327,21 @@
     modalLocalBest.textContent = formatScore(state.highScore);
 
     if (!data.loaded) {
-      modalMeta.textContent = 'Загрузка мирового рейтинга...';
-      leaderboardBody.innerHTML = '<div class="board-empty">Подключаемся к базе рекордов...</div>';
+      modalMeta.textContent = 'Завантаження світового рейтингу...';
+      leaderboardBody.innerHTML = '<div class="board-empty">Підключаємося до бази рекордів...</div>';
       return;
     }
 
     if (data.error) {
-      modalMeta.textContent = 'Не удалось загрузить рейтинг (локальный рекорд работает)';
-      leaderboardBody.innerHTML = `<div class="board-empty">Сервер временно недоступен (${escapeHtml(data.error)}). Нажми ↻, чтобы попробовать снова.</div>`;
+      modalMeta.textContent = 'Не вдалося завантажити рейтинг (локальний рекорд працює)';
+      leaderboardBody.innerHTML = `<div class="board-empty">Сервер тимчасово недоступний (${escapeHtml(data.error)}). Натисни ↻, щоб спробувати знову.</div>`;
       return;
     }
 
-    modalMeta.textContent = `Всего забегов: ${data.totalRuns} · Игроков в базе: ${data.totalPlayers}`;
+    modalMeta.textContent = `Усього забігів: ${data.totalRuns} · Гравців у базі: ${data.totalPlayers}`;
 
     if (!data.top.length) {
-      leaderboardBody.innerHTML = '<div class="board-empty">Таблица пока пуста — сыграй первый забег и стань #1! 🏆</div>';
+      leaderboardBody.innerHTML = '<div class="board-empty">Таблиця поки порожня — зіграй перший забіг і стань #1! 🏆</div>';
       return;
     }
 
@@ -355,13 +355,13 @@
         const entryLevel = entry.level || Math.floor(entry.score / 1000) + 1;
         const isMe = myName && entry.name.toLowerCase() === myName;
         const dur = formatDuration(entry.durationSec);
-        const speedTitle = dur ? `Макс. скорость ${Number(entry.maxSpeed || 1).toFixed(1)}x · длительность ${dur}` : `Макс. скорость ${Number(entry.maxSpeed || 1).toFixed(1)}x`;
+        const speedTitle = dur ? `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x · тривалість ${dur}` : `Макс. швидкість ${Number(entry.maxSpeed || 1).toFixed(1)}x`;
         return `
           <tr class="${isMe ? 'is-me' : ''}">
             <td class="rank-cell">${rankLabel}</td>
-            <td>${escapeHtml(entry.name)}${isMe ? ' <span style="opacity:0.65">(ты)</span>' : ''}</td>
+            <td>${escapeHtml(entry.name)}${isMe ? ' <span style="opacity:0.65">(ти)</span>' : ''}</td>
             <td><span class="hero-tag">${hero.icon} ${hero.name}</span></td>
-            <td class="num score-cell" title="${speedTitle}">${formatScore(entry.score)}<span class="level-sub">Ур.${entryLevel}</span></td>
+            <td class="num score-cell" title="${speedTitle}">${formatScore(entry.score)}<span class="level-sub">Рів.${entryLevel}</span></td>
             <td class="num date-cell">${formatDateTime(entry.createdAt)}</td>
           </tr>
         `;
@@ -373,10 +373,10 @@
         <thead>
           <tr>
             <th>#</th>
-            <th>Игрок</th>
+            <th>Гравець</th>
             <th>Герой</th>
-            <th class="num">Сколько</th>
-            <th class="num">Когда</th>
+            <th class="num">Скільки</th>
+            <th class="num">Коли</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -411,22 +411,22 @@
 
     scoreSubmittedForRun = false;
     submitScoreBtn.disabled = false;
-    submitScoreBtn.textContent = 'Отправить';
+    submitScoreBtn.textContent = 'Надіслати';
 
     const cached = Leaderboard.getCached();
     const worldBest = cached.best ? cached.best.score : 0;
     const hero = Progression.getCharacterById(state.character);
 
     if (scoreInt > worldBest && cached.loaded && !cached.error) {
-      submitHeadline.textContent = `🎉 Новый мировой рекорд (${hero.icon} ${hero.name}): ${formatScore(scoreInt)}!`;
+      submitHeadline.textContent = `🎉 Новий світовий рекорд (${hero.icon} ${hero.name}): ${formatScore(scoreInt)}!`;
       submitSubtext.textContent = worldBest > 0
-        ? `Ты побил предыдущий рекорд (${formatScore(worldBest)} · ${cached.best.name})`
-        : 'Стань первым чемпионом в глобальной таблице!';
+        ? `Ти побив попередній рекорд (${formatScore(worldBest)} · ${cached.best.name})`
+        : 'Стань першим чемпіоном у глобальній таблиці!';
     } else {
-      submitHeadline.textContent = `Забег (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Ур. ${state.currentLevel}`;
+      submitHeadline.textContent = `Забіг (${hero.icon} ${hero.name}): ${formatScore(scoreInt)} · Рів. ${state.currentLevel}`;
       submitSubtext.textContent = worldBest > 0
-        ? `Мировой рекорд сейчас: ${formatScore(worldBest)} (${cached.best.name})`
-        : 'Отправь результат в общую таблицу рекордов';
+        ? `Світовий рекорд зараз: ${formatScore(worldBest)} (${cached.best.name})`
+        : 'Надішли результат у загальну таблицю рекордів';
     }
 
     if (!playerNameInput.value) {
@@ -892,7 +892,7 @@
     if (scoreInt > state.highScore) {
       if (!state.newRecordBroken && state.highScore > 20) {
         state.newRecordBroken = true;
-        addFloatingPopup('НОВЫЙ РЕКОРД!', d.x + 80, d.y - 26, '#fde047');
+        addFloatingPopup('НОВИЙ РЕКОРД!', d.x + 80, d.y - 26, '#fde047');
         spawnCelebrationBurst(d.x + 36, d.y + 16);
       }
       state.highScore = scoreInt;
@@ -1154,19 +1154,19 @@
 
     if (state.mode === 'idle') {
       const hero = Progression.getCharacterById(state.character);
-      const readyWord = hero.id === 'lara' ? 'ГОТОВА' : 'ГОТОВ';
+      const readyWord = hero.id === 'lara' ? 'ГОТОВА' : 'ГОТОВИЙ';
       drawCenterCard(
-        `${hero.icon}  ${hero.name.toUpperCase()} ${readyWord} К ЗАБЕГУ!`,
-        'Нажми SPACE или кликни, чтобы начать',
-        'Каждые 1000 очков сложность растёт: перекати-поле, штормовые птицы и комбо!',
+        `${hero.icon}  ${hero.name.toUpperCase()} ${readyWord} ДО ЗАБІГУ!`,
+        'Натисни SPACE або клікни, щоб почати',
+        'Кожні 1000 очок складність зростає: перекотиполе, штормові птахи та комбо!',
         hero.accent
       );
     } else if (state.mode === 'paused') {
       drawDimBackdrop();
       drawCenterCard(
         'ПАУЗА',
-        'Нажми P или Space, чтобы продолжить',
-        'Можно сменить героя сверху на паузе',
+        'Натисни P або Space, щоб продовжити',
+        'Можна змінити героя зверху на паузі',
         '#38bdf8'
       );
     } else if (state.mode === 'gameover') {
@@ -1213,7 +1213,7 @@
       ctx.textAlign = 'left';
       ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.fillStyle = diff.badgeColor;
-      ctx.fillText(`УР.${diff.level}`, x + 14, y + pillH * 0.5 + 1);
+      ctx.fillText(`РІВ.${diff.level}`, x + 14, y + pillH * 0.5 + 1);
     }
 
     if (!hideBlink) {
@@ -1251,7 +1251,7 @@
     ctx.textBaseline = 'top';
     ctx.fillStyle = banner.color;
     ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(`🔥 УРОВЕНЬ ${banner.level} — ${banner.name.toUpperCase()}`, cx, y + 14);
+    ctx.fillText(`🔥 РІВЕНЬ ${banner.level} — ${banner.name.toUpperCase()}`, cx, y + 14);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
@@ -1328,22 +1328,22 @@
 
     ctx.fillStyle = '#fb7185';
     ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('ИГРА ОКОНЧЕНА', cx, y + 16);
+    ctx.fillText('ГРУ ЗАВЕРШЕНО', cx, y + 16);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '700 15.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(
-      `${hero.icon} СЧЁТ: ${formatScore(state.score)}  ·  УР.${state.currentLevel}  ·  ТВОЙ: ${formatScore(state.highScore)}`,
+      `${hero.icon} РАХУНОК: ${formatScore(state.score)}  ·  РІВ.${state.currentLevel}  ·  ТВІЙ: ${formatScore(state.highScore)}`,
       cx,
       y + 56
     );
 
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    let worldLine = 'МИРОВОЙ РЕКОРД: сохрани свой результат ниже!';
+    let worldLine = 'СВІТОВИЙ РЕКОРД: збережи свій результат нижче!';
     if (worldBest) {
       const bestHero = Progression.getCharacterById(worldBest.character);
-      worldLine = `МИРОВОЙ РЕКОРД: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
+      worldLine = `СВІТОВИЙ РЕКОРД: ${formatScore(worldBest.score)} · ${worldBest.name} (${bestHero.icon} ${bestHero.name})`;
     }
     ctx.fillText(worldLine, cx, y + 84);
 
@@ -1362,7 +1362,7 @@
     ctx.fillStyle = '#ffffff';
     ctx.textBaseline = 'middle';
     ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('↻  Сыграть снова (Space)', cx, by + btnH * 0.5 + 1);
+    ctx.fillText('↻  Зіграти знову (Space)', cx, by + btnH * 0.5 + 1);
 
     ctx.restore();
   }
@@ -1390,7 +1390,7 @@
   function updatePauseUI() {
     const paused = state.mode === 'paused';
     pauseIcon.textContent = paused ? '▶' : '⏸';
-    pauseLabel.textContent = paused ? 'Продолжить' : 'Пауза';
+    pauseLabel.textContent = paused ? 'Продовжити' : 'Пауза';
     pauseToggle.setAttribute('aria-pressed', String(paused));
   }
 
@@ -1430,8 +1430,8 @@
     if (scoreInt < 1) return;
 
     submitScoreBtn.disabled = true;
-    submitScoreBtn.textContent = 'Сохраняю...';
-    submitSubtext.textContent = 'Отправляем забег на сервер...';
+    submitScoreBtn.textContent = 'Зберігаю...';
+    submitSubtext.textContent = 'Надсилаємо забіг на сервер...';
 
     try {
       const res = await Leaderboard.submitScore({
@@ -1443,27 +1443,27 @@
       });
 
       scoreSubmittedForRun = true;
-      submitScoreBtn.textContent = 'Сохранено ✓';
+      submitScoreBtn.textContent = 'Збережено ✓';
 
       if (res.isNewWorldRecord) {
-        submitHeadline.textContent = `🏆 Ты #1 в мире! (${formatScore(scoreInt)})`;
-        submitSubtext.textContent = `Ник: ${res.playerName} · Результат в топе рейтинга`;
+        submitHeadline.textContent = `🏆 Ти #1 у світі! (${formatScore(scoreInt)})`;
+        submitSubtext.textContent = `Нік: ${res.playerName} · Результат у топі рейтингу`;
       } else if (res.isNewPersonalBest && res.rank) {
-        submitHeadline.textContent = `Сохранено! Твоё место: #${res.rank}`;
-        submitSubtext.textContent = `Личный рекорд в рейтинге обновлён (${res.playerName})`;
+        submitHeadline.textContent = `Збережено! Твоє місце: #${res.rank}`;
+        submitSubtext.textContent = `Особистий рекорд у рейтингу оновлено (${res.playerName})`;
       } else if (res.rank) {
-        submitHeadline.textContent = `Забег учтён · Твоё место в топе: #${res.rank}`;
-        submitSubtext.textContent = `Твой лучший результат в базе выше текущего забега`;
+        submitHeadline.textContent = `Забіг враховано · Твоє місце в топі: #${res.rank}`;
+        submitSubtext.textContent = `Твій найкращий результат у базі вищий за поточний забіг`;
       } else {
-        submitHeadline.textContent = 'Забег отправлен в базу!';
-        submitSubtext.textContent = 'Попробуй побить порог Топ-100';
+        submitHeadline.textContent = 'Забіг надіслано до бази!';
+        submitSubtext.textContent = 'Спробуй побити поріг Топ-100';
       }
 
       playerNameInput.blur();
     } catch (err) {
       submitScoreBtn.disabled = false;
-      submitScoreBtn.textContent = 'Повторить';
-      submitSubtext.textContent = `Не удалось отправить: ${err instanceof Error ? err.message : 'ошибка сети'}`;
+      submitScoreBtn.textContent = 'Повторити';
+      submitSubtext.textContent = `Не вдалося надіслати: ${err instanceof Error ? err.message : 'помилка мережі'}`;
     }
   });
 

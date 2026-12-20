@@ -82,7 +82,7 @@ window.DinoLeaderboard = (() => {
   }
 
   async function submitScore({ name, score, durationSec, maxSpeed, character = 'dino' }) {
-    const trimmed = (name || '').trim().slice(0, 16) || 'Аноним';
+    const trimmed = (name || '').trim().slice(0, 16) || 'Анонім';
     saveName(trimmed);
 
     const res = await fetch(`${API_BASE}/scores`, {

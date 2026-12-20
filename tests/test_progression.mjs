@@ -11,7 +11,17 @@ test('characters catalog includes default dino plus lara and geralt', () => {
   assert.equal(Progression.getCharacterById(null).id, 'dino');
   assert.equal(Progression.getCharacterById('unknown').id, 'dino');
   assert.equal(Progression.getCharacterById('lara').name, 'Лара');
-  assert.equal(Progression.getCharacterById('geralt').name, 'Геральт');
+  assert.equal(Progression.getCharacterById('geralt').name, 'Ґеральт');
+});
+
+test('all difficulty tier labels use Ukrainian localization', () => {
+  assert.equal(Progression.getDifficultyForScore(0).name, 'Розминка');
+  assert.equal(Progression.getDifficultyForScore(0).shortName, 'Рів. 1');
+  assert.equal(Progression.getDifficultyForScore(1000).name, 'Прискорення');
+  assert.equal(Progression.getDifficultyForScore(2000).name, 'Піщана буря');
+  assert.equal(Progression.getDifficultyForScore(3000).name, 'Хижий каньйон');
+  assert.equal(Progression.getDifficultyForScore(4000).name, 'Вогняний міраж');
+  assert.equal(Progression.getDifficultyForScore(5000).name, 'Легенда пустелі');
 });
 
 test('difficulty level increments every 1000 points and never plateaus early', () => {

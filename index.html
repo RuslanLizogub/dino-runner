@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uk">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Dino Runner v3 — Desert Dash</title>
+  <title>Dino Runner v3 — Пустельний забіг</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -16,25 +16,25 @@
             <h1 class="title">Dino Runner</h1>
             <span class="version-pill">v3.0</span>
           </div>
-          <p class="subtitle">Desert Dash · Герои и уровни сложности</p>
+          <p class="subtitle">Пустельний забіг · Герої та рівні складності</p>
         </div>
       </div>
 
-      <div class="hud-pills" aria-label="Статус забега">
-        <div class="stat-pill" title="Текущее время суток">
+      <div class="hud-pills" aria-label="Статус забігу">
+        <div class="stat-pill" title="Поточний час доби">
           <span id="biomeIcon" aria-hidden="true">☀️</span>
           <span id="biomeLabel">День</span>
         </div>
-        <div class="stat-pill" title="Текущая скорость">
+        <div class="stat-pill" title="Поточна швидкість">
           <span aria-hidden="true">⚡</span>
           <span id="speedLabel">1.0x</span>
         </div>
-        <div class="stat-pill stat-pill-gold" title="Твой личный лучший результат">
+        <div class="stat-pill stat-pill-gold" title="Твій особистий найкращий результат">
           <span aria-hidden="true">🏆</span>
-          <span class="pill-prefix">Ты:</span>
+          <span class="pill-prefix">Ти:</span>
           <span id="hiScoreLabel">00000</span>
         </div>
-        <button id="worldBestPill" class="stat-pill stat-pill-world" type="button" title="Открыть мировой рейтинг (L)">
+        <button id="worldBestPill" class="stat-pill stat-pill-world" type="button" title="Відкрити світовий рейтинг (L)">
           <span aria-hidden="true">🌍</span>
           <span class="pill-prefix">Топ:</span>
           <span id="worldBestLabel">...</span>
@@ -42,11 +42,11 @@
       </div>
 
       <div class="toolbar">
-        <button id="leaderboardToggle" class="ctrl-btn" type="button" aria-label="Рейтинг игроков" title="Рейтинг игроков (L)">
+        <button id="leaderboardToggle" class="ctrl-btn" type="button" aria-label="Рейтинг гравців" title="Рейтинг гравців (L)">
           <span aria-hidden="true">🏅</span>
           <span class="btn-label">Рейтинг</span>
         </button>
-        <button id="soundToggle" class="ctrl-btn" type="button" aria-label="Переключить звук" title="Звук (M)">
+        <button id="soundToggle" class="ctrl-btn" type="button" aria-label="Перемкнути звук" title="Звук (M)">
           <span id="soundIcon" aria-hidden="true">🔊</span>
           <span class="btn-label">Звук</span>
         </button>
@@ -54,34 +54,34 @@
           <span id="pauseIcon" aria-hidden="true">⏸</span>
           <span id="pauseLabel" class="btn-label">Пауза</span>
         </button>
-        <button id="fullscreenToggle" class="ctrl-btn" type="button" aria-label="На весь экран" title="Полноэкранный режим (F)">
+        <button id="fullscreenToggle" class="ctrl-btn" type="button" aria-label="На весь екран" title="Повноекранний режим (F)">
           <span id="fullscreenIcon" aria-hidden="true">⛶</span>
-          <span class="btn-label">Экран</span>
+          <span class="btn-label">Екран</span>
         </button>
       </div>
     </header>
 
-    <section id="stageCard" class="stage-card" aria-label="Игровое поле Dino Runner">
-      <!-- Hero Picker + Live Difficulty Tier Bar -->
+    <section id="stageCard" class="stage-card" aria-label="Ігрове поле Dino Runner">
+      <!-- Вибір героя + індикатор рівня складності -->
       <div class="stage-strip">
-        <div class="hero-picker" role="radiogroup" aria-label="Выбор персонажа">
+        <div class="hero-picker" role="radiogroup" aria-label="Вибір персонажа">
           <span class="strip-label">Герой:</span>
-          <button class="hero-btn active" type="button" data-character="dino" aria-checked="true" title="Рекс — изумрудный динозаврик (1)">
+          <button class="hero-btn active" type="button" data-character="dino" aria-checked="true" title="Рекс — смарагдовий динозаврик (1)">
             <span class="hero-emoji" aria-hidden="true">🦖</span>
             <span class="hero-name">Рекс</span>
           </button>
-          <button class="hero-btn" type="button" data-character="lara" aria-checked="false" title="Лара — искательница приключений (2)">
+          <button class="hero-btn" type="button" data-character="lara" aria-checked="false" title="Лара — шукачка пригод (2)">
             <span class="hero-emoji" aria-hidden="true">🏹</span>
             <span class="hero-name">Лара</span>
           </button>
-          <button class="hero-btn" type="button" data-character="geralt" aria-checked="false" title="Геральт из Ривии — Ведьмак (3)">
+          <button class="hero-btn" type="button" data-character="geralt" aria-checked="false" title="Ґеральт із Рівії — Відьмак (3)">
             <span class="hero-emoji" aria-hidden="true">⚔️</span>
-            <span class="hero-name">Геральт</span>
+            <span class="hero-name">Ґеральт</span>
           </button>
         </div>
 
-        <div class="tier-hud" title="Сложность растёт каждые 1000 очков">
-          <span id="tierBadge" class="tier-badge">🔥 Ур. 1 · Разминка</span>
+        <div class="tier-hud" title="Складність зростає кожні 1000 очок">
+          <span id="tierBadge" class="tier-badge">🔥 Рів. 1 · Розминка</span>
           <div class="tier-progress-track" aria-hidden="true">
             <div id="tierProgressFill" class="tier-progress-fill" style="width: 0%"></div>
           </div>
@@ -90,13 +90,13 @@
       </div>
 
       <div class="canvas-frame">
-        <canvas id="gameCanvas" width="1100" height="400" tabindex="0" aria-label="Игра Dino Runner"></canvas>
+        <canvas id="gameCanvas" width="1100" height="400" tabindex="0" aria-label="Гра Dino Runner"></canvas>
       </div>
 
-      <!-- Compact post-run submit bar (appears on Game Over) -->
+      <!-- Компактна панель збереження результату після завершення забігу -->
       <form id="submitBar" class="submit-bar hidden" autocomplete="off">
         <div class="submit-summary">
-          <span id="submitHeadline" class="submit-headline">Сохрани результат в общий рейтинг!</span>
+          <span id="submitHeadline" class="submit-headline">Збережи результат у загальний рейтинг!</span>
           <span id="submitSubtext" class="submit-subtext"></span>
         </div>
         <div class="submit-controls">
@@ -105,44 +105,44 @@
             class="name-input"
             type="text"
             maxlength="16"
-            placeholder="Твой ник (до 16 симв.)"
-            aria-label="Имя игрока"
+            placeholder="Твій нік (до 16 симв.)"
+            aria-label="Ім'я гравця"
           />
-          <button id="submitScoreBtn" class="submit-btn" type="submit">Отправить</button>
+          <button id="submitScoreBtn" class="submit-btn" type="submit">Надіслати</button>
           <button id="openBoardFromBarBtn" class="secondary-btn" type="button">Топ-10</button>
         </div>
       </form>
 
-      <div class="touch-controls" aria-label="Сенсорное управление">
-        <button id="duckBtn" class="touch-btn touch-btn-duck" type="button">↓ Присесть</button>
-        <button id="jumpBtn" class="touch-btn touch-btn-jump" type="button">↑ Прыжок</button>
+      <div class="touch-controls" aria-label="Сенсорне керування">
+        <button id="duckBtn" class="touch-btn touch-btn-duck" type="button">↓ Присісти</button>
+        <button id="jumpBtn" class="touch-btn touch-btn-jump" type="button">↑ Стрибок</button>
       </div>
     </section>
 
-    <footer class="controls-bar" aria-label="Подсказки по управлению">
-      <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — прыжок (удерживай выше)</div>
-      <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присесть / быстрое падение</div>
-      <div class="hint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> — герой · <kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — экран</div>
+    <footer class="controls-bar" aria-label="Підказки з керування">
+      <div class="hint"><kbd>Space</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> — стрибок (утримуй вище)</div>
+      <div class="hint"><kbd>↓</kbd> / <kbd>S</kbd> — присісти / швидке падіння</div>
+      <div class="hint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> — герой · <kbd>L</kbd> — рейтинг · <kbd>P</kbd> — пауза · <kbd>M</kbd> — звук · <kbd>F</kbd> — екран</div>
     </footer>
   </main>
 
-  <!-- Global Leaderboard Modal -->
+  <!-- Модальне вікно світового рейтингу -->
   <div id="leaderboardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 id="modalTitle" class="modal-title">🌍 Мировой рейтинг</h2>
-          <p id="modalMeta" class="modal-meta">Загрузка лучших забегов...</p>
+          <h2 id="modalTitle" class="modal-title">🌍 Світовий рейтинг</h2>
+          <p id="modalMeta" class="modal-meta">Завантаження найкращих забігів...</p>
         </div>
         <div class="modal-actions">
-          <button id="refreshBoardBtn" class="ctrl-btn" type="button" title="Обновить рейтинг">↻</button>
-          <button id="closeBoardBtn" class="ctrl-btn" type="button" aria-label="Закрыть">✕</button>
+          <button id="refreshBoardBtn" class="ctrl-btn" type="button" title="Оновити рейтинг">↻</button>
+          <button id="closeBoardBtn" class="ctrl-btn" type="button" aria-label="Закрити">✕</button>
         </div>
       </div>
 
       <div id="worldRecordSpotlight" class="world-spotlight hidden">
         <div class="spotlight-top">
-          <span class="spotlight-kicker">👑 МИРОВОЙ РЕКОРД</span>
+          <span class="spotlight-kicker">👑 СВІТОВИЙ РЕКОРД</span>
           <span id="spotlightDate" class="spotlight-date">—</span>
         </div>
         <div class="spotlight-main">
@@ -156,17 +156,17 @@
 
       <div class="modal-summary modal-summary-two">
         <div class="summary-box">
-          <span class="summary-label">Текущий / последний</span>
+          <span class="summary-label">Поточний / останній</span>
           <strong id="modalCurrentScore" class="summary-value">00000</strong>
         </div>
         <div class="summary-box">
-          <span class="summary-label">Твой личный лучший</span>
+          <span class="summary-label">Твій особистий найкращий</span>
           <strong id="modalLocalBest" class="summary-value">00000</strong>
         </div>
       </div>
 
       <div id="leaderboardBody" class="leaderboard-body">
-        <div class="board-empty">Загружаем таблицу лидеров...</div>
+        <div class="board-empty">Завантажуємо таблицю лідерів...</div>
       </div>
     </div>
   </div>

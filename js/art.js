@@ -47,7 +47,7 @@ window.DinoArt = (() => {
       sunY: 78,
     },
     {
-      name: 'Закат',
+      name: 'Захід',
       icon: '🌅',
       skyTop: '#3b1d5e',
       skyMid: '#db5461',
@@ -70,7 +70,7 @@ window.DinoArt = (() => {
       sunY: 185,
     },
     {
-      name: 'Ночь',
+      name: 'Ніч',
       icon: '🌙',
       skyTop: '#090d24',
       skyMid: '#172554',

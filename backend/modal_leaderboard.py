@@ -26,7 +26,7 @@ store = modal.Dict.from_name(DICT_NAME, create_if_missing=True)
 def _sanitize_name(raw: str) -> str:
     cleaned = re.sub(r"[\x00-\x1f\x7f<>\"'`]+", "", (raw or "").strip())
     cleaned = re.sub(r"\s+", " ", cleaned)
-    return cleaned[:16] if cleaned else "Аноним"
+    return cleaned[:16] if cleaned else "Анонім"
 
 
 def _sanitize_character(raw: str | None) -> str:
@@ -107,7 +107,7 @@ def api():
     from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel, Field
 
-    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.2.0")
+    web_app = FastAPI(title="Dino Runner Leaderboard API", version="1.2.1")
 
     web_app.add_middleware(
         CORSMiddleware,
@@ -118,7 +118,7 @@ def api():
     )
 
     class ScoreSubmission(BaseModel):
-        name: str = Field(default="Аноним", max_length=32)
+        name: str = Field(default="Анонім", max_length=32)
         score: int = Field(..., ge=1, le=99999)
         durationSec: float = Field(..., ge=0.4, le=86400)
         maxSpeed: float = Field(default=1.0, ge=1.0, le=4.0)
@@ -126,7 +126,7 @@ def api():
 
     @web_app.get("/health")
     def health():
-        return {"ok": True, "service": APP_NAME, "version": "1.2.0"}
+        return {"ok": True, "service": APP_NAME, "version": "1.2.1"}
 
     @web_app.get("/leaderboard")
     def get_leaderboard(limit: int = Query(default=10, ge=1, le=50)):
@@ -138,7 +138,7 @@ def api():
         if not _is_score_plausible(payload.score, payload.durationSec):
             raise HTTPException(
                 status_code=400,
-                detail="Score is inconsistent with run duration",
+                detail="Рахунок не відповідає тривалості забігу",
             )
 
         name = _sanitize_name(payload.name)

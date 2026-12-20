@@ -10,7 +10,7 @@ class TestLeaderboardLogic(unittest.TestCase):
     def test_sanitize_name(self):
         self.assertEqual(lb._sanitize_name("  Ruslan  "), "Ruslan")
         self.assertEqual(lb._sanitize_name("<script>Hero</script>"), "scriptHero/script"[:16])
-        self.assertEqual(lb._sanitize_name("   "), "Аноним")
+        self.assertEqual(lb._sanitize_name("   "), "Анонім")
         self.assertEqual(len(lb._sanitize_name("VeryLongPlayerNickname12345")), 16)
 
     def test_sanitize_character(self):
